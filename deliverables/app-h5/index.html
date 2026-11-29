@@ -169,14 +169,15 @@
   .test-data-banner[hidden]{display:none;}
   .idea-row{margin-top:1.4222dvh;margin-bottom:1.7778dvh;padding:1.7778dvh 5.3333dvh;display:flex;flex-direction:row;align-items:stretch;gap:5.3333dvh;flex:1;min-height:0;}
   .idea-main{flex:1;min-width:0;display:flex;flex-direction:column;}
-  /* v5.23/1624：思路/结果文字区最多 8 行，超了截断（8 × 7.4667dvh × 1.5） */
-  .idea-main{max-height:89.6dvh;overflow:hidden;}
+  /* 1764/手机对照v157：思路/结果文字区最多 8 行，超出截断，与原型同款 -webkit-line-clamp:8 */
   .idea-main ol{margin:1.7778dvh 0 0;padding-left:0;font-size:6.0444dvh;line-height:1.45;font-weight:600;list-style:none;}
+  .idea-steps{display:-webkit-box;-webkit-line-clamp:8;-webkit-box-orient:vertical;overflow:hidden;}
   .idea-steps li{position:relative;padding-left:7.8222dvh;margin-bottom:1.7778dvh;}
   .idea-steps li::before{content:"→";position:absolute;left:0;top:0;font-weight:800;}
-  .idea-main ol.process-chain{font-size:7.4667dvh;line-height:1.5;margin-top:1.0667dvh;}
-  .process-chain li{white-space:pre-wrap;word-break:break-word;font-weight:700;}
-  .q-answer{margin-top:0;font-size:7.4667dvh;font-weight:800;line-height:1.5;white-space:pre-wrap;word-break:break-word;}
+  .idea-main ol.process-chain{font-size:7.4667dvh;line-height:1.5;margin-top:1.0667dvh;display:-webkit-box;-webkit-line-clamp:8;-webkit-box-orient:vertical;overflow:hidden;}
+  /* v157：自动换行，公式不挤一行 */
+  .process-chain li{white-space:normal;word-break:break-word;font-weight:700;}
+  .q-answer{margin-top:0;font-size:7.4667dvh;font-weight:800;line-height:1.5;white-space:normal;word-break:break-word;}
   .q-nav{margin-top:auto;display:flex;justify-content:space-between;gap:3.5556dvh;padding:1.4222dvh 0 0.7111dvh;}
   .q-nav button{border-radius:4.2667dvh;font-size:6.0444dvh;font-weight:800;padding:0 2.8444dvh;height:11.0222dvh;min-height:0;}
   .q-nav .btn-ghost{background:var(--panel);border:0.8dvh solid var(--ink);color:var(--ink);}
@@ -12955,7 +12956,11 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
   function setQuestions(items, topAnswerStatus){
     var topStatus = topAnswerStatus != null ? String(topAnswerStatus) : '';
     QUESTIONS = (items || []).map(function(item, index){
-      var thinking = item && (item.thinking != null ? item.thinking : item.idea);
+      /* 1764/1685④：服务端下发 thinking_segments 分段数组时优先用，真正按段渲染；没有再回退 thinking/idea 整段 */
+      var segments = item && item.thinking_segments;
+      var thinking = (Array.isArray(segments) && segments.length)
+        ? segments
+        : (item && (item.thinking != null ? item.thinking : item.idea));
       var steps = Array.isArray(thinking) ? thinking : (thinking != null ? [String(thinking)] : []);
       var process = item && (item.process || []);
       return {

@@ -1,0 +1,2018 @@
+<!doctype html>
+<!-- 简题板子原型 v115 · 与 PRD v5.18 对齐（2026-11-30）：
+     v115 自 v114 升版：图1图2（思路页删独立对错行、对错并进标题、8行截断；结果页自动换行＋8行截断）。版号随内容走——改了就升版，不再出 dated 变体。
+     拍照简化流程：点快门拍照存内存（RAM），点勾发送，点返回释放；没拍照点返回直接退回；勾只有拍完照才能点。
+     第 8 屏：点“领取 1 张”显示“预支成功”，点“发送申请”只显示“发送成功”，申请不可撤回、无“撤回申请”按钮。
+     设置页：无“配网热点已开启”行；服务器两行满宽贴齐、无多余框；连接热点页颜色字体按原型。 -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>简题</title>
+<style>
+  :root{
+    --bg:#ececea;
+    --panel:#f7f7f5;
+    --ink:#161616;
+    --ink-2:#4c4c48;
+    --ink-3:#8a8a84;
+    --line:#d8d8d2;
+    --case:#f26a1b;
+    --case-dark:#d9540d;
+    --screen:#e9ebe7;
+    --screen-ink:#111211;
+    --accent-red:#cf3527;
+    --ok:#1d7a3a;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#171716;
+      --panel:#21211f;
+      --ink:#f0f0ec;
+      --ink-2:#c6c6bf;
+      --ink-3:#8f8f88;
+      --line:#3a3a36;
+    }
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--bg);
+    color:var(--ink);
+    font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  button{font-family:inherit;cursor:pointer;min-height:44px;}
+  .num{font-variant-numeric:tabular-nums lining-nums;}
+
+  .wrap{max-width:1180px;margin:0 auto;padding:28px 20px 56px;}
+  .lead{max-width:760px;}
+  .lead h1{font-size:26px;line-height:1.25;margin:0 0 8px;font-weight:800;letter-spacing:.01em;}
+  .lead p{margin:0;color:var(--ink-2);font-size:15px;line-height:1.65;}
+  .lead p b{color:var(--ink);}
+
+  .layout{display:block;max-width:860px;margin:0 auto;}
+  @media (max-width:900px){.layout{grid-template-columns:1fr;}}
+
+  /* ---------- device ---------- */
+  .device-col{position:static;}
+  @media (max-width:900px){.device-col{position:static;}}
+  .device{
+    background:linear-gradient(160deg,#ff7d2e,var(--case) 55%,var(--case-dark));
+    border-radius:34px;
+    padding:13px 16px;
+    margin-inline:auto;
+    box-shadow:0 18px 40px rgba(20,16,8,.28), inset 0 2px 0 rgba(255,255,255,.35), inset 0 -3px 0 rgba(0,0,0,.18);
+    transition:width .3s ease;
+  }
+  /* 4:3 : the terminal case does NOT tuck in (2026-11-14, 浩爷定) —
+     the orange shell keeps its full width and the 4:3 screen
+     FILLS it edge to edge, exactly like 16:9 — no black bands
+     down the sides in this build （两侧黑边只留给 H5 外放版）. */
+  .device.case-43{width:100%;}
+  .bezel{background:#101010;border-radius:20px;padding:8px 10px;}
+  .viewport{
+    position:relative;overflow:hidden;border-radius:10px;
+    aspect-ratio:16/9;background:var(--screen);
+    touch-action:pan-y;user-select:none;-webkit-user-select:none;
+    cursor:grab;
+    transition:aspect-ratio .3s ease, width .3s ease;
+    margin-inline:auto;
+  }
+  .viewport.ratio-169{aspect-ratio:16/9;width:100%;}
+  /* 4:3 is not a second layout and nothing is squeezed or stretched.
+     The stage is the cqw container at 133.333% of the viewport, so
+     every height, font size and vertical gap keeps its proportion;
+     each screen keeps its content in the left 75% of the stage (=
+     exactly the visible 4:3 width) via padding-right:25%, and on
+     screen 1 the right-hand boxes move left and shrink to fit: the
+     left column keeps its width, the right column gives up the
+     difference. The viewport itself fills the case (see below). */
+  /* The 4:3 screen fills the full bezel width at 4/3, so the
+     device grows taller and the picture covers the case with
+     NO black band down either side. The stage mechanism below
+     is untouched — the stage stays 133.333% of the viewport and
+     each screen still keeps its content in its left 75% — so
+     the approved 4:3 layout is simply scaled up to fill the
+     width, proportions identical, no stretching, no second
+     layout. 16:9 is not affected by any of this. */
+  .viewport.ratio-43{aspect-ratio:4/3;width:100%;}
+  .stage{
+    position:absolute;top:0;left:0;height:100%;width:100%;
+    container-type:inline-size;
+  }
+  .viewport.ratio-43 .stage{width:133.333%;}
+  .viewport.ratio-43 .screen{padding-right:25%;}
+  /* 4:3 shows the same live screens as 16:9 — no picture overlay.
+     The first screen is the lock screen in both ratios: the
+     four-box clock face (brand intro, live time, date +
+     temperature, weather condition, MEMO) plus the settings gear at the top right.
+     On the later screens the right-hand column moves left and
+     narrows (see the ratio-43 rules further down); heights and
+     vertical spacing stay put. */
+  /* ratio switcher */
+  .ratio-bar{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap;}
+  .ratio-bar .ratio-label{font-size:13px;font-weight:700;color:var(--ink-2);}
+  .ratio-toggle{display:inline-flex;background:var(--panel);border:1.5px solid var(--line);border-radius:99px;padding:3px;gap:3px;}
+  .ratio-toggle button{border:none;background:transparent;color:var(--ink-2);border-radius:99px;padding:0 16px;font-size:13.5px;font-weight:800;min-height:36px;line-height:1;}
+  .ratio-toggle button.active{background:var(--ink);color:var(--panel);}
+  .ratio-note{font-size:12.5px;color:var(--ink-3);line-height:1.5;}
+  /* gear on screen 1 */
+  .gear-btn{border:none;background:transparent;color:#3c3e3a;width:6.2cqw;height:6.2cqw;min-height:0;padding:.6cqw;display:flex;align-items:center;justify-content:center;border-radius:50%;flex:none;}
+  .gear-btn svg{width:100%;height:100%;display:block;}
+  .gear-btn:active{background:rgba(0,0,0,.08);}
+  .track{position:absolute;inset:0;display:flex;transition:transform .38s cubic-bezier(.32,.72,.24,1);}
+  .track.dragging{transition:none;}
+  .screen{flex:0 0 100%;width:100%;height:100%;position:relative;overflow:hidden;display:flex;flex-direction:column;}
+
+  /* shared screen bits */
+  .scr{background:var(--screen);color:var(--screen-ink);}
+  .statusbar{
+    display:flex;justify-content:space-between;align-items:center;flex:none;
+    padding:2.2cqw 3.4cqw 0;font-size:3.4cqw;color:#3c3e3a;font-weight:600;
+  }
+  .statusbar .right{display:flex;align-items:center;gap:1.8cqw;}
+  .statusbar svg{display:block;}
+  .hintbar{
+    margin-top:auto;display:flex;justify-content:space-between;align-items:center;flex:none;white-space:nowrap;
+    padding:1.8cqw 3.4cqw 2.2cqw;font-size:3.3cqw;color:#555752;font-weight:600;
+  }
+  .hintbar .arrow{display:inline-block;}
+  @media (prefers-reduced-motion: reduce){.track{transition:none;}}
+
+  .box{border:.55cqw solid var(--screen-ink);border-radius:3.4cqw;background:#f2f3ef;}
+
+  /* ---------- screen 1 : lock screen (clock face) ---------- */
+  /* The lock screen is the clock face in four boxes: brand
+     intro top-left （简题 · 极简作业AI助手）, the time big
+     top-right (minutes only), date + 27℃ + weather condition bottom-left,
+     MEMO bottom-right. Above it only the settings gear (an
+     entry, top right); below the four boxes NOTHING at all —
+     no arrow, no words (the original design never had one).
+     Unlocking is the left swipe (the shared drag handler);
+     a tap does not unlock. One shared layout: 4:3 shows the
+     identical four boxes, the right column moved left and
+     narrowed (see the ratio-43 rules further down). */
+
+  /* ---------- screen 1 : clock (retired layout rules) ---------- */
+  .clock-main{padding:2cqw 3.4cqw 2cqw;display:grid;grid-template-rows:1fr auto;gap:2.4cqw;flex:1;min-height:0;}
+  .time-row{display:grid;grid-template-columns:1.1fr 1.8fr;gap:2.4cqw;min-height:0;}
+  .brand-box{padding:1.6cqw 3.2cqw;display:flex;flex-direction:column;justify-content:center;gap:.8cqw;}
+  .brand-word{font-size:11.2cqw;font-weight:800;line-height:1.1;letter-spacing:0;display:flex;justify-content:space-between;}
+  .brand-sub{display:flex;flex-direction:row;justify-content:space-between;align-items:baseline;width:100%;font-size:2.6cqw;font-weight:600;color:#5a5c57;line-height:1.45;white-space:nowrap;border-top:.35cqw solid #b9bbb3;padding-top:1cqw;}
+  .brand-sub span{flex:none;text-align:center;}
+  .brand-sub span:first-child{text-align:left;}
+  .brand-sub span:last-child{text-align:right;}
+  .time-box{padding:1.6cqw 3.2cqw 2.2cqw;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;}
+  .time-big{font-size:16.8cqw;line-height:1.02;font-weight:800;letter-spacing:-.01em;}
+  .clock-sub{display:grid;grid-template-columns:1.1fr 1.8fr;gap:2.4cqw;}
+  .date-box{padding:1.8cqw 3.2cqw;display:flex;flex-direction:column;justify-content:center;gap:1.2cqw;}
+  .date-main{display:flex;flex-direction:column;gap:.4cqw;}
+  .date-md{font-size:5.8cqw;font-weight:800;line-height:1.05;white-space:nowrap;}
+  .date-week{font-size:3.3cqw;font-weight:700;color:#3c3e3a;}
+  .temp-line{display:flex;align-items:baseline;flex-wrap:wrap;gap:.2cqw 1.6cqw;border-top:.35cqw solid #b9bbb3;padding-top:1.2cqw;}
+  .temp-label{font-size:3.1cqw;font-weight:700;letter-spacing:.3em;color:#6a6c66;}
+  .temp-line .temp{font-size:4.4cqw;font-weight:800;color:#262824;white-space:nowrap;}
+  /* 2026-11-26 补：锁屏加天气状况 */
+  .temp-line .cond{font-size:4.4cqw;font-weight:800;color:#262824;white-space:nowrap;line-height:1.2;}
+  .memo-box{padding:2.4cqw 3.2cqw;display:flex;flex-direction:column;justify-content:center;gap:1.2cqw;}
+  .memo-tag{font-size:3.1cqw;font-weight:700;letter-spacing:.3em;color:#6a6c66;border-bottom:.35cqw solid #b9bbb3;padding-bottom:1cqw;}
+  .memo-text{font-size:4.8cqw;font-weight:700;line-height:1.5;}
+
+  /* ---------- screen 2 : shoot home ---------- */
+  .shoot-main{padding:1.6cqw 3.4cqw 0;flex:1;display:flex;flex-direction:column;min-height:0;}
+  .srv{font-size:3.1cqw;font-weight:700;border:.4cqw solid var(--screen-ink);border-radius:99px;padding:.7cqw 2.2cqw;background:#f2f3ef;}
+  .srv i{display:inline-block;width:1.9cqw;height:1.9cqw;border-radius:50%;background:var(--ok);margin-right:1cqw;vertical-align:middle;}
+  /* 2026-11-26 补：药丸两态——连通绿点、未连通灰点（只从 lastTest 读数，见 renderSrvPill） */
+  .srv.off i{background:#8a8a84;}
+  .shoot-title{font-size:9.8cqw;font-weight:800;margin-top:1.6cqw;line-height:1.1;display:flex;justify-content:center;gap:17.5cqw;align-items:baseline;}
+  .shoot-sub{font-size:4.3cqw;color:#3c3e3a;font-weight:600;margin-top:.8cqw;line-height:1.45;}
+  .card-box{margin-top:1.8cqw;padding:1.8cqw 3.4cqw;display:flex;justify-content:space-between;align-items:center;font-size:3.7cqw;font-weight:700;}
+  .card-box .n{font-size:6cqw;font-weight:800;}
+  .card-box .n small{font-size:3.3cqw;font-weight:700;}
+  /* screen 2's shoot button is the inverse of the viewfinder's
+     shutter, taken at the shutter's own measurements with black
+     and white swapped. Screen 3's shutter: a white centre disc
+     (radius 3.1cqw), a thin black ring (.6cqw), and a broad white
+     outer annulus (1.55cqw) out to the 5.25cqw edge. So here:
+     black centre disc radius 3.1cqw, white ring .6cqw, black
+     outer annulus 1.55cqw — the outer black band is as wide as
+     screen 3's white one. There is no bar around it — just the
+     round button on its own, sitting directly on the screen
+     background in its original colour. */
+  .shoot-btn{
+    margin-top:1.8cqw;border:none;background:transparent;
+    padding:.6cqw;align-self:center;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .shoot-btn .cam{
+    width:11cqw;height:11cqw;border-radius:50%;flex:none;border:none;
+    background:radial-gradient(circle, #101010 0 3.25cqw, #f7f7f4 3.25cqw 3.88cqw, #101010 3.88cqw 5.5cqw);
+  }
+  .shoot-btn:active .cam{transform:scale(.93);}
+
+  /* ---------- screen 3 : viewfinder ---------- */
+  .finder{background:#191919;color:#f2f2ee;}
+  /* 第3屏顶上文案「拍题中」（2026-11-27 浩爷定）：顶部居中，取景与冻结态都保留；
+     字高不小于 45px（板上 1024×600 屏）：5.5cqw ≈ 56px 字号，字墨高约 48px；
+     固件须用完整字库，拍／题／中三字必须正常显示，不得缺字、不得错字 */
+  .finder-top{flex:none;text-align:center;font-size:5.5cqw;font-weight:800;line-height:1.25;padding:1.4cqw 0 .6cqw;color:#f2f2ee;}
+  /* top carries only the 「拍题中」 label, centred — no clock up
+     here (useless while framing a question); below the label is
+     the live camera view (2026-11-27 浩爷定：假题目、假纸面、
+     假背景全部去掉，取景区只留干净黑底＋四角取景框角标；
+     真机上这里是摄像头实时画面，冻结态也一样不放假图） */
+  .paper-wrap{flex:1;margin:1.6cqw 1.6cqw 0;position:relative;display:flex;background:#191919;}
+  .corner{position:absolute;width:6.5cqw;height:6.5cqw;border:1cqw solid #f2f2ee;pointer-events:none;}
+  .c-tl{top:1.6cqw;left:1.6cqw;border-right:none;border-bottom:none;}
+  .c-tr{top:1.6cqw;right:1.6cqw;border-left:none;border-bottom:none;}
+  .c-bl{bottom:1.6cqw;left:1.6cqw;border-right:none;border-top:none;}
+  .c-br{bottom:1.6cqw;right:1.6cqw;border-left:none;border-top:none;}
+  /* 第3屏取景器全屏（v114 2026-11-26 补）：去底部黑条，三钮浮在画面上，样式与位置不变 */
+  .finder-bar{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:space-between;padding:2.4cqw 4.5cqw 3.2cqw;background:transparent;}
+  .back-circle,.confirm-circle{width:13.5cqw;height:13.5cqw;min-height:0;border-radius:50%;border:none;background:#f2f2ee;color:#191919;display:flex;align-items:center;justify-content:center;padding:0;flex:none;}
+  .back-circle svg,.confirm-circle svg{width:56%;height:56%;display:block;}
+  .back-circle:active,.confirm-circle:active{transform:scale(.93);}
+  .shutter{width:13.5cqw;height:13.5cqw;min-height:0;border-radius:50%;border:none;background:#f2f2ee;display:flex;align-items:center;justify-content:center;padding:0;}
+  .shutter i{width:9.5cqw;height:9.5cqw;border-radius:50%;background:#f2f2ee;border:.6cqw solid #191919;display:block;}
+  .shutter:active i{transform:scale(.88);}
+  /* 第3屏冻结/确认（PRD v5.8）：冻结后快门置灰不可按，确认钮黑底白勾为发送（取景区不放假图，冻结态不另加框） */
+  .finder.frozen .shutter{opacity:.3;pointer-events:none;}
+  .finder.frozen #confirmBtn{background:#191919;color:#fff;}
+  .bar-spacer{width:13.5cqw;flex:none;}
+
+  /* ---------- screen 4 : result ---------- */
+  .result-main{padding:1.2cqw 3.4cqw 0;flex:1;display:flex;flex-direction:column;min-height:0;overflow:hidden;}
+  .wait-state{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2.6cqw;text-align:center;}
+  .wait-clock{font-size:13.5cqw;font-weight:800;line-height:1;letter-spacing:-.01em;}
+  .wait-big{font-size:8.6cqw;font-weight:800;}
+  .wait-bar{align-self:stretch;}
+  .wait-sub{font-size:3.9cqw;color:#3c3e3a;font-weight:600;line-height:1.6;}
+  .wait-bar{height:2.6cqw;border:.45cqw solid var(--screen-ink);border-radius:99px;overflow:hidden;background:#f2f3ef;}
+  .wait-fill{height:100%;width:0;background:var(--screen-ink);transition:width .5s ease;}
+  /* screen 4 · the five sending stages under the progress bar :
+     1 上传 · 2 网关 · 3 大模型 · 4 NLP · 5 下发. They light up
+     one after another in the order the real process runs; a
+     stage only lights when its step actually completes, so if
+     the flow dies somewhere the row freezes on that stage and
+     you can see at a glance where it stopped — the row doubles
+     as the state check. Pending = grey ring, running = black
+     ring pulsing, done = black disc with a tick. One shared
+     style, so 16:9 and 4:3 show the identical row. */
+  .send-stages{display:flex;align-self:stretch;gap:1cqw;}
+  .send-stage{flex:1;display:flex;flex-direction:column;align-items:center;gap:1.1cqw;min-width:0;}
+  .stage-dot{width:6.4cqw;height:6.4cqw;border-radius:50%;border:.45cqw solid #b9bbb3;color:#8a8a84;display:flex;align-items:center;justify-content:center;font-size:3.3cqw;font-weight:800;background:transparent;}
+  .stage-label{font-size:3.4cqw;font-weight:700;color:#8a8a84;white-space:nowrap;line-height:1.2;}
+  .send-stage.active .stage-dot{border-color:var(--screen-ink);color:var(--screen-ink);animation:stagePulse 1s ease-in-out infinite;}
+  .send-stage.active .stage-label{color:var(--screen-ink);}
+  .send-stage.done .stage-dot{background:var(--screen-ink);border-color:var(--screen-ink);color:#f4f4f0;animation:none;}
+  .send-stage.done .stage-label{color:#3c3e3a;}
+  @keyframes stagePulse{0%,100%{box-shadow:0 0 0 0 rgba(17,18,17,.22);}50%{box-shadow:0 0 0 1.3cqw rgba(17,18,17,.10);}}
+  @media (prefers-reduced-motion: reduce){.send-stage.active .stage-dot{animation:none;}.chain-step.active .chain-dot{animation:none;}}
+  /* 4:3 : the visible width is narrower, so with five stages the
+     labels step down one notch — five items never squeeze or
+     touch; dots and layout stay the same as 16:9 */
+  .viewport.ratio-43 .stage-label{font-size:2.9cqw;}
+  .done-state{display:flex;flex:1;flex-direction:column;min-height:0;overflow:hidden;}
+  /* screen 5 · A page : no clock, no separate verdict box.
+     Top line says how many questions were recognised and which
+     one this is, plus the verdict merged in (· 对 / · 错, v115) —
+     for an answered question; a blank question has no verdict,
+     only the idea (2026-11-26 补） — and the idea follows straight
+     underneath. A single 解题卡 button sits at the
+     right of the idea; the bottom row is question paging only. */
+  .result-head{display:flex;align-items:center;justify-content:space-between;gap:3cqw;padding:.4cqw .2cqw 0;}
+  .recognize-line{font-size:4.1cqw;font-weight:800;line-height:1.3;white-space:nowrap;}
+  /* the bordered box is pulled to its maximum: it stretches down
+     (flex:1 on the column done-state) until its bottom edge sits
+     just above the question-paging row, tight to the buttons */
+  .idea-row{margin-top:1.1cqw;padding:1.3cqw 3cqw;display:flex;flex-direction:row;align-items:stretch;gap:3cqw;flex:1;min-height:0;}
+  .idea-main{flex:1;min-width:0;display:flex;flex-direction:column;}
+  .idea-main ol{margin:1cqw 0 0;padding-left:5cqw;font-size:3.5cqw;line-height:1.5;font-weight:600;}
+  /* screen 5 · 思路 is NOT a numbered list of rules : the steps
+     are this question's own 分步运算 — each step says what this
+     step of THIS calculation does and what it comes to, in the
+     order the calculation actually walks. No 1/2/3 numbering
+     and no generic rule sentences （先算乘法再算加减一类套话）:
+     each step is led by a plain arrow, nothing else. */
+  .idea-main ol.idea-steps{list-style:none;padding-left:0;display:-webkit-box;-webkit-line-clamp:8;-webkit-box-orient:vertical;overflow:hidden;}
+  /* v115：思路最多显示 8 行，超出截断 */
+  .idea-steps li{position:relative;padding-left:4.4cqw;margin-bottom:1cqw;}
+  .idea-steps li::before{content:"→";position:absolute;left:0;top:0;font-weight:800;}
+  /* screen 6 · 结果 is the full calculation written as ONE
+     equals chain, one equals sign per step, down to the
+     answer — e.g. 3 + 5 + 2 = 8 + 2 = 10. It is rendered as
+     stacked lines (first line the original expression, every
+     following line starting with =), which is the same chain
+     broken at each equals so a 4–6 step chain still fits the
+     box on one screen: the longest chains here are five lines
+     (four process lines + the answer line), and the box —
+     flex:1 down to the screen bottom, with no bottom row on
+     the B page — holds them at this size in both ratios. */
+  .idea-main ol.process-chain{list-style:none;padding-left:0;margin-top:.6cqw;display:-webkit-box;-webkit-line-clamp:8;-webkit-box-orient:vertical;overflow:hidden;}
+  /* v115：结果页自动换行（不再 nowrap），最多 8 行 */
+  .process-chain li{white-space:normal;font-weight:700;}
+  .q-answer{display:none;margin-top:0;font-size:4.2cqw;font-weight:800;line-height:1.5;}
+  .q-answer.show{display:block;}
+  .card-action{display:flex;align-items:center;gap:1.8cqw;flex:none;}
+  .use-label{font-size:4.1cqw;font-weight:700;color:#3c3e3a;white-space:nowrap;}
+  .card-btn{border:none;background:var(--screen-ink);color:#f4f4f0;border-radius:2.4cqw;font-size:3.8cqw;font-weight:800;padding:0 2cqw;min-height:0;white-space:nowrap;flex:none;height:8.2cqw;}
+  .card-btn.used{opacity:.7;}
+  .card-btn:active{transform:scale(.96);}
+  .q-nav{margin-top:auto;display:flex;justify-content:space-between;gap:2cqw;padding:1.2cqw 0 .4cqw;}
+  .q-nav button{border-radius:2.4cqw;font-size:3.8cqw;font-weight:800;padding:0 2cqw;height:8.2cqw;min-height:0;}
+  .q-nav .btn-ghost{background:#f2f3ef;border:.45cqw solid var(--screen-ink);color:var(--screen-ink);}
+  .q-nav .btn-solid{background:var(--screen-ink);border:.45cqw solid var(--screen-ink);color:#f4f4f0;}
+  /* paging is a true cycle on the A page (思路） only: 上一题
+     and 下一题 are always both shown (the first question's
+     上一题 wraps to the last, the last's 下一题 wraps to the
+     first), so no paging button is ever hidden. The B page
+     （结果） has no paging and NO bottom row at all — its only
+     way back to its own A page is the curved-arrow round
+     button at the top-right of the head row (one-way door),
+     and the height the old bottom row used goes to the
+     result box instead (one more line shows).
+     The Home key on screens 5–8 alike: ONE little-house round
+     button (house icon, no text) at the top-left of the head
+     row, in BOTH ratios — 4:3 included:
+     the head line is short enough (「共N题第M题 · 思路／结果」)
+     that the top-left corner has room, so there is no second
+     placement at the bottom. On every one of those pages that
+     house is Home: it goes straight to the shoot page
+     (screen 2). */
+  .q-nav #qNextBtn{margin-left:auto;}
+  .result-head.head-with-back{justify-content:flex-start;}
+  .result-head.head-with-back .card-action{margin-left:auto;}
+  /* screen 6 only : the curved-arrow 「返回」 round button sits
+     at the RIGHT end of the head row (pushed there by
+     margin-left:auto), same 7.4cqw head size as the house on
+     the left — the .back-head sizing rules cover it in both
+     ratios, 4:3 included */
+  .result-head .head-right{margin-left:auto;}
+
+  /* ---------- the one design : fitted on 16:9, shared by both ratios ---------- */
+  .viewport .statusbar{padding-top:1.4cqw;}
+  .viewport .hintbar{padding-top:1.1cqw;padding-bottom:1.4cqw;}
+  /* no bottom bar on screen 1: the freed height goes into the gap between
+     the two rows and the bottom padding, so the rows stop crowding together */
+  /* screen 1 row budget (both ratios — the stage is the same size in
+     16:9 and 4:3, so one budget serves both): the two grid rows are
+     FIXED fractions of the clock area, never content-sized. The old
+     1fr / auto split let the bottom row take its full content height
+     and starved the top row, so the brand and time boxes overflowed
+     downward and the date / MEMO boxes painted over their lower
+     halves — the brand divider line and 「极简作业AI助手」 vanished
+     behind the date box, and the MEMO box rode up over the time
+     box's bottom edge. Now each row is capped (minmax 0), the
+     smaller gear gives back a little height, nothing sits below
+     the four boxes (the bottom of the screen is left empty, as
+     in the original design), and every box's content is sized
+     (explicit line-heights below) to fit inside its own row:
+     four boxes, adjacent, never overlapping. */
+  .viewport .clock-main{padding-top:1cqw;padding-bottom:1.2cqw;gap:2.2cqw;grid-template-rows:minmax(0,.95fr) minmax(0,1.05fr);}
+  .viewport .clock-sub{min-height:0;}
+  .viewport .gear-btn{width:5.4cqw;height:5.4cqw;}
+  .viewport .time-box{padding:.8cqw 3.2cqw 1.2cqw;}
+  .viewport .time-big{font-size:12.6cqw;}
+  .viewport .brand-box{padding:.8cqw 3.2cqw;}
+  .viewport .brand-word{font-size:9.6cqw;}
+  .viewport .brand-sub{width:100%;font-size:2.55cqw;line-height:1.3;}
+  .viewport .date-box{padding:1.2cqw 3.2cqw;gap:.8cqw;}
+  .viewport .date-md{font-size:5cqw;}
+  .viewport .date-week{line-height:1.25;}
+  .viewport .temp-line{padding-top:1cqw;}
+  .viewport .temp-line .temp{line-height:1.2;}
+  .viewport .memo-box{padding:1.2cqw 3.2cqw;gap:.8cqw;}
+  .viewport .memo-text{font-size:4.3cqw;line-height:1.35;}
+  .viewport .memo-tag{padding-bottom:.6cqw;line-height:1.25;}
+  .viewport .shoot-main{padding-top:1cqw;padding-bottom:2.8cqw;}
+  /* Screen 2 stack (2026-11-14, supersedes the earlier bottom
+     lock on the card row): from the top — 解题卡 · 今日剩余 sits
+     where 拍题 used to sit; below it, tight above the button,
+     拍到几道是几道。 and then 拍题 (slightly enlarged). The
+     round shoot button itself does not move: it stays locked
+     at the bottom with the same gap and padding as before —
+     margin-top:auto now lives on the sub line, so the sub +
+     title group is pushed down to the button and the button's
+     distance from the bottom never changes. */
+  .viewport .card-box{margin-top:.8cqw;padding:1.1cqw 3.4cqw;}
+  .viewport .card-box .n{font-size:5cqw;}
+  .viewport .shoot-sub{margin-top:auto;line-height:1.35;text-align:center;}
+  /* the split title row (简单 left / 拍题 right, centre empty —
+     together they read 简单拍题）: the two words do NOT move as
+     one row — each walks toward the middle and stops just beside
+     the round button below: 简单's right end stops a breath left
+     of the button, 拍题's left end stops a breath right of it
+     (gap 17.5cqw against the enlarged button's 15.5cqw width),
+     centred as a pair, and stays there — the enlarged button
+     rides up into that centre gap and nests between them */
+  .viewport .shoot-title{font-size:9.2cqw;margin-top:.5cqw;}
+  /* the shoot button (2026-11-14, sized per the red-circle
+     screenshot, then one more ring up on 浩爷's correction): the
+     black disc is 15.5cqw — two rings larger than screen 3's white
+     shutter (10.5cqw), same black / white-ring / black proportions
+     scaled up — and it rides UP into the title row (negative
+     margin-top), tucked deeper into the empty centre gap between
+     简单 and 拍题: more than half-embedded between the two words.
+     The words keep their size and baseline; they only spread a
+     little wider apart (gap 17.5cqw) to make room for the bigger
+     disc between them. One shared rule, so 16:9 and 4:3 get the
+     identical button. */
+  .viewport .shoot-btn{margin-top:-4.4cqw;padding:.6cqw;}
+  .viewport .shoot-btn .cam{width:15.5cqw;height:15.5cqw;background:radial-gradient(circle, #101010 0 4.6cqw, #f7f7f4 4.6cqw 5.5cqw, #101010 5.5cqw 7.75cqw);}
+  .viewport .finder-bar{padding:2cqw 4.5cqw 2.4cqw;}
+  .viewport .back-circle,.viewport .confirm-circle{width:10.5cqw;height:10.5cqw;}
+  .viewport .bar-spacer{width:10.5cqw;}
+  .viewport .shutter{width:10.5cqw;height:10.5cqw;}
+  .viewport .shutter i{width:7.4cqw;height:7.4cqw;}
+  .viewport .result-main{padding-top:.8cqw;}
+  .viewport .idea-row{margin-top:.8cqw;padding:1cqw 3cqw;margin-bottom:1cqw;}
+  .viewport .idea-main ol{font-size:3.4cqw;line-height:1.45;}
+  .viewport .idea-main ol.process-chain{font-size:4.2cqw;line-height:1.5;}
+  .viewport .q-answer{font-size:4.2cqw;line-height:1.5;}
+  .viewport .card-btn{height:6.2cqw;font-size:3.4cqw;padding:0 1.6cqw;}
+  .viewport .q-nav{padding-top:.8cqw;}
+  .viewport .q-nav button{height:6.2cqw;font-size:3.4cqw;padding:0 1.6cqw;}
+  /* A / B page buttons shrink one size (both ratios): the space
+     they give up goes to the idea/result box below the head row,
+     which is flex:1 — showing the question matters most, buttons
+     only stay big enough to tap. The head-row house button is
+     scoped to .result-head so screen 3's finder circles keep
+     their size. */
+  .viewport .result-head .back-head{width:7.4cqw;height:7.4cqw;}
+  /* screens 5–8 · the little house inside its white round button
+     sits a touch larger (56% → 68% of the circle) so it stands
+     fuller on the white disc; the circle itself, its 7.4cqw
+     size and position do not change, and screen 6's curved-arrow
+     button (also .back-head) keeps the shared 56%. One shared
+     rule — both ratios get the identical house. */
+  .viewport .result-head #ideaBackTop svg,
+  .viewport .result-head #resultBackTop svg,
+  .viewport .result-head #settingsBack svg,
+  .viewport .result-head #claimBack svg{width:68%;height:68%;}
+  .viewport .wait-big{font-size:7.2cqw;}
+  .viewport .wait-clock{font-size:11.8cqw;}
+
+  /* ---------- 4:3 : right side moves left, right boxes shrink ----------
+     Heights, row gaps and every vertical size stay at their 16:9
+     values. Only screen 1's two grids change: the left column keeps
+     roughly its 16:9 width, the right column (time box, MEMO box)
+     moves left and narrows to fit the 4:3 width, and the time digits
+     step down just enough to fit their narrower box. */
+  .viewport.ratio-43 .time-row,
+  .viewport.ratio-43 .clock-sub{grid-template-columns:28cqw 1fr;}
+  .viewport.ratio-43 .time-big{font-size:10.8cqw;}
+  .viewport.ratio-43 .date-md{font-size:4.4cqw;}
+  /* narrower visible width on the later screens too: keep rows inside
+     their boxes instead of clipping at the right edge */
+  .viewport.ratio-43 .idea-row{gap:2cqw;}
+  /* screen-5 buttons use ONE size in both ratios — the small
+     pre-unification 解题卡 width — so 4:3 needs no second size */
+  .viewport.ratio-43 .card-btn,
+  .viewport.ratio-43 .q-nav button{font-size:3.4cqw;padding:0 1.6cqw;}
+  /* screen 3 in 4:3 : same finder as 16:9, carried over at the same
+     proportion — not a second layout. The stage keeps its 16:9 size,
+     so every cqw size below is the same physical size as in 16:9;
+     only the visible width is narrower, so the finder frame and the
+     bottom bar pull in to the visible width, and the bottom bar
+     keeps its three circles the same size as each other and as
+     16:9 — back (curved arrow) left, shutter centre, tick
+     (confirm / send) at the bottom right — spaced across the
+     visible width, none of them sitting in the clipped
+     right-hand quarter, no text on any. */
+  .viewport.ratio-43 .paper-wrap{margin:1.4cqw 1.2cqw 0;}
+  .viewport.ratio-43 .corner{width:6cqw;height:6cqw;}
+  .viewport.ratio-43 .c-tl{top:1.4cqw;left:1.4cqw;}
+  .viewport.ratio-43 .c-tr{top:1.4cqw;right:1.4cqw;}
+  .viewport.ratio-43 .c-bl{bottom:1.4cqw;left:1.4cqw;}
+  .viewport.ratio-43 .c-br{bottom:1.4cqw;right:1.4cqw;}
+  .viewport.ratio-43 .finder-bar{padding:2cqw 3.4cqw 2.4cqw;}
+  .viewport.ratio-43 .back-circle,
+  .viewport.ratio-43 .confirm-circle,
+  .viewport.ratio-43 .shutter{width:10.5cqw;height:10.5cqw;flex:none;}
+  .viewport.ratio-43 .shutter i{width:7.4cqw;height:7.4cqw;}
+  /* 4:3 screen 3 : no time at the top here either (the top carries
+     only the 「拍题中」 label, no clock, in both ratios); the
+     viewfinder area below the label is the live camera view (no
+     fake problem image), and the function bar is locked
+     (flex:none): the three circles — back, shutter, tick —
+     always stay fully on screen, same size, never clipped or
+     squeezed out. */
+  .viewport.ratio-43 .paper-wrap{min-height:0;}
+  .viewport.ratio-43 .finder-bar{flex:none;}
+  /* 4:3 head Home button (思路 / 结果 / 设置 / 领取 pages): the
+     finder-bar rule above (.ratio-43 .back-circle at 10.5cqw)
+     also matches this button because it reuses .back-circle,
+     and being later in the sheet it was overriding the small
+     head size — the glyph shrank but the circle stayed big.
+     Pin it back to exactly the 16:9 head size: same 7.4cqw
+     diameter, and the house SVG is 56% of the circle, so circle
+     and house shrink together and both ratios show the
+     identical button. Screen 3's finder circles are not
+     .back-head / not in .result-head, so they keep their
+     10.5cqw size untouched. */
+  .viewport.ratio-43 .result-head .back-head{width:7.4cqw;height:7.4cqw;flex:none;}
+  /* 4:3 head row (思路 / 结果): all three pieces — house button,
+     「共N题第M题 · 思路／结果」 line, and the 解题卡 N张 button —
+     must stay fully on screen; the card button is never the one
+     that gets squeezed out. The visible width is only 75cqw, so
+     the row gives up space first: tighter gaps and a one-step
+     smaller head line (and card label), while the back circle
+     stays at the shared 7.4cqw above. Card action and button are
+     flex:none so flex layout cannot shrink or clip them, and the
+     head line is flex:none too — with the savings the whole row
+     fits inside the visible width with room to spare. */
+  .viewport.ratio-43 .result-head{gap:2cqw;}
+  .viewport.ratio-43 .recognize-line{font-size:3.8cqw;flex:none;}
+  .viewport.ratio-43 .result-head .card-action{flex:none;}
+  .viewport.ratio-43 .result-head .card-btn{flex:none;font-size:3.2cqw;padding:0 1.4cqw;}
+
+  /* ---------- flow nav under device ---------- */
+  .flow{display:flex;align-items:stretch;gap:8px;margin-top:18px;flex-wrap:wrap;}
+  .flow button{
+    flex:1 1 120px;border:1.5px solid var(--line);background:var(--panel);color:var(--ink);
+    border-radius:12px;padding:10px 12px;text-align:left;min-height:56px;
+  }
+  .flow button .fno{font-size:11px;font-weight:700;color:var(--ink-3);letter-spacing:.14em;display:block;}
+  .flow button .fname{font-size:15px;font-weight:800;display:block;margin-top:2px;}
+  .flow button .fhow{font-size:12px;color:var(--ink-2);display:block;margin-top:2px;line-height:1.45;}
+  .flow button.active{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink);}
+  .flow .back{align-self:center;font-size:12px;color:var(--ink-2);font-weight:700;white-space:nowrap;}
+  .navrow{display:flex;gap:10px;margin-top:12px;align-items:center;}
+  .navrow button{
+    border:1.5px solid var(--line);background:var(--panel);color:var(--ink);
+    border-radius:99px;padding:0 18px;font-size:14px;font-weight:700;
+  }
+  .navrow .pgdots{display:flex;gap:7px;margin:0 auto;}
+  .pgdots i{width:9px;height:9px;border-radius:50%;background:var(--line);display:block;transition:background .2s;}
+  .pgdots i.on{background:var(--ink);width:22px;border-radius:99px;}
+  .try-hint{font-size:13px;color:var(--ink-2);margin-top:10px;line-height:1.6;}
+
+  /* ---------- spec column ---------- */
+  .spec h2{font-size:17px;margin:0 0 4px;font-weight:800;}
+  .spec .sub{font-size:13px;color:var(--ink-2);margin:0 0 14px;line-height:1.6;}
+  .spec-list{display:flex;flex-direction:column;gap:0;border-top:1.5px solid var(--line);}
+  .spec-item{padding:14px 2px;border-bottom:1.5px solid var(--line);display:grid;grid-template-columns:34px 1fr;gap:12px;}
+  .spec-item .no{
+    width:30px;height:30px;border:2px solid var(--ink);border-radius:50%;
+    display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;margin-top:2px;
+  }
+  .spec-item h3{margin:0;font-size:15px;font-weight:800;}
+  .spec-item h3 span{font-weight:600;color:var(--ink-3);font-size:12.5px;margin-left:6px;}
+  .spec-item dl{margin:7px 0 0;display:grid;grid-template-columns:52px 1fr;row-gap:4px;font-size:13px;line-height:1.55;}
+  .spec-item dt{color:var(--ink-3);font-weight:700;}
+  .spec-item dd{margin:0;color:var(--ink-2);}
+  .spec-item dd b{color:var(--ink);}
+  .rule-box{margin-top:18px;background:var(--panel);border:1.5px solid var(--line);border-radius:14px;padding:16px 18px;}
+  .rule-box h2{font-size:15px;margin:0 0 10px;}
+  .rule-box ul{margin:0;padding-left:19px;font-size:13.5px;line-height:1.85;color:var(--ink-2);}
+  .rule-box ul b{color:var(--ink);}
+  .foot-note{margin-top:26px;font-size:12.5px;color:var(--ink-3);line-height:1.7;}
+
+  /* ---------- screen 7 : settings ---------- */
+  /* margin-bottom leaves a strip of screen background under
+     the grid : the merged long box （连通测试＋设备ID＋版本号）
+     must NOT sit flush on the screen's bottom edge. The gap
+     is made here, on the grid's outside — not by squeezing
+     the long box's own rows; the whole grid rides up by this
+     much, so the seam under the top boxes lifts a touch too
+     and the white bottom edge shows below the long box.
+     .settings-grid exists only on screen 7 and is shared by
+     both ratios, so 16:9 and 4:3 get the identical gap. */
+  .settings-grid{margin-top:.6cqw;margin-bottom:2.2cqw;display:grid;grid-template-columns:1fr 1fr;gap:1.2cqw;flex:1;min-height:0;}
+  .set-box{padding:1cqw 2.2cqw;display:flex;flex-direction:column;gap:.7cqw;min-height:0;overflow:hidden;}
+  .set-title{font-size:3.9cqw;font-weight:800;line-height:1.15;}
+  .set-line{display:flex;justify-content:space-between;align-items:baseline;gap:2cqw;font-size:3.2cqw;font-weight:600;color:#3c3e3a;}
+  .set-line b{color:var(--screen-ink);font-weight:800;text-align:right;}
+  .set-seg{display:flex;gap:1cqw;}
+  .set-seg button{flex:1;}
+  .set-seg button,.set-actions button,.set-box>button{border:.45cqw solid var(--screen-ink);background:#f2f3ef;color:var(--screen-ink);border-radius:2cqw;font-size:3.1cqw;font-weight:800;padding:0 1.6cqw;height:5.2cqw;min-height:0;}
+  .set-seg button.active{background:var(--screen-ink);color:#f4f4f0;}
+  /* screen 7 · 服务器连接 box : just the choice, no button.
+     Two option rows stacked vertically — 官方服务器 on top,
+     自有服务器 below, full names, nothing else on the rows:
+     no addresses, no config info, no test buttons (the two
+     server setups live on the phone; the board only needs to
+     know 官方 or 自有). 自有服务器 IP 首配时在手机配网页
+     （192.168.4.1）填、写入同一份配置；以后改 IP 在手机第 16 屏
+     网关弹窗填（PRD v5.17 定 A；板上无法填 IP）。The rows are
+     mutually exclusive — tapping one selects it and deselects
+     the other; the black fill and filled dot mark the selection.
+     Selecting IS the save — there is deliberately NO 「连接」 button
+     under the rows: the choice takes effect as picked, and whether
+     the picked server actually answers is what the 连通测试 chain
+     in the long box below is for. */
+  .srv-opts{display:flex;flex-direction:column;gap:.8cqw;}
+  .srv-opt{display:flex;align-items:center;gap:1.6cqw;width:100%;border:.45cqw solid var(--screen-ink);background:#f2f3ef;color:var(--screen-ink);border-radius:2cqw;padding:.5cqw 1.4cqw;height:6.6cqw;min-height:0;text-align:left;cursor:pointer;}
+  .srv-opt .srv-name{display:flex;align-items:center;gap:1.2cqw;font-size:3.3cqw;font-weight:800;white-space:nowrap;}
+  .srv-dot{width:2cqw;height:2cqw;border-radius:50%;border:.4cqw solid var(--screen-ink);flex:none;}
+  .srv-opt.active{background:var(--screen-ink);color:#f4f4f0;}
+  .srv-opt.active .srv-dot{background:#f4f4f0;border-color:#f4f4f0;}
+  .srv-opt:active{transform:scale(.98);}
+  .viewport.ratio-43 .srv-opt .srv-name{font-size:3.1cqw;}
+  .set-addr{border:.35cqw solid #b9bbb3;border-radius:1.6cqw;background:#fff;padding:.7cqw 1.4cqw;font-size:3.1cqw;font-weight:700;word-break:break-all;line-height:1.3;}
+  .set-addr.unlocked{border-color:var(--screen-ink);}
+  .set-actions{display:flex;gap:1cqw;flex-wrap:wrap;margin-top:auto;}
+  .set-box>button{margin-top:auto;}
+  /* screen 7 · 网络连接 box : 「配置 Wi-Fi」 does NOT pin to the
+     bottom of its box like the generic direct-child button —
+     it sits tight against the 网络状态 line (margin-top:0, only
+     the box's own row gap separates them). */
+  .set-box>button.config-wifi-btn{margin-top:0;}
+  /* screen 7 · 版本号 : its own row at the very bottom of the
+     merged long box, UNDER the 设备ID row — label and number
+     on one line, one step quieter than the ID row above it.
+     The long box's rows are pulled up a touch (see .set-wide)
+     to make room for this extra row without anything
+     overflowing the box's fixed grid height. */
+  .set-ver-row{display:flex;align-items:baseline;gap:1.6cqw;font-size:3.2cqw;font-weight:700;color:#3c3e3a;line-height:1.25;}
+  .set-ver-row b{font-weight:800;color:var(--screen-ink);}
+  .set-actions button:active,.set-box>button:active{transform:scale(.96);}
+  .viewport.ratio-43 .settings-grid{gap:1.2cqw;}
+  .viewport.ratio-43 .set-title{font-size:3.8cqw;}
+  .viewport.ratio-43 .set-line,.viewport.ratio-43 .set-addr{font-size:3cqw;}
+  /* screen 7 · 设备ID lives in the merged long box as its
+     very bottom row, on ONE line : 「设备ID:」 (colon tight
+     against the number, zero space) followed by
+     the 16-digit number, grouped 4-4-4-4 with spaces
+     (like 2040 0598 3277 3436). Total 16 digits: digit 1 is
+     the terminal type code (1 embedded, 2 Android, 3 Apple,
+     4 HarmonyOS, 0 other/unknown, 5-9 reserved) and the
+     remaining 15 digits are the device number — for this
+     embedded board converted from its Wi-Fi MAC, not the
+     MAC address itself. */
+  .set-id-num{font-size:3.8cqw;font-weight:800;white-space:nowrap;line-height:1.25;}
+  /* screen 7 · the soft AP page : NOT a settings item. It only
+     exists while 配置 Wi-Fi is running — pressing that button
+     starts the soft AP and this page takes over the whole
+     screen by force, showing the hotspot name (JianTi-3436，
+     品牌＋设备ID末4位） the phone has to join; the phone then
+     does the actual configuring (pick home Wi-Fi, enter password,
+     首配时填自有服务器 IP 192.168.4.1，写入同一份配置） on
+     its own page, because the board has no keyboard.
+     2026-11-26 补：配网页里不放服务器二选一（PRD §5.4）——
+     服务器在设置页选、由服务端下推到板子；以后改 IP 在手机第 16 屏
+     网关弹窗填（PRD v5.17 定 A）。返回设置 closes
+     it and the hotspot goes away with it. */
+  .softap-page{
+    position:absolute;inset:0;z-index:5;background:var(--screen);color:var(--screen-ink);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:2cqw;text-align:center;padding:3cqw 5cqw;
+  }
+  .softap-page[hidden]{display:none;}
+  /* 4:3 : the stage is wider than the visible width (the clipped
+     right quarter) — pull the overlay's right edge in so it
+     covers exactly the visible screen, centred like 16:9 */
+  .viewport.ratio-43 .softap-page{right:25%;}
+  .softap-title{font-size:6.4cqw;font-weight:800;line-height:1.15;}
+  .softap-name{border:.55cqw solid var(--screen-ink);border-radius:2.4cqw;background:#f2f3ef;padding:1.6cqw 3.4cqw;font-size:5.2cqw;font-weight:800;letter-spacing:.04em;white-space:nowrap;}
+  .softap-note{font-size:3.4cqw;font-weight:600;color:#3c3e3a;line-height:1.55;margin:0;}
+  .softap-page button{border:.45cqw solid var(--screen-ink);background:var(--screen-ink);color:#f4f4f0;border-radius:2.4cqw;font-size:3.6cqw;font-weight:800;padding:0 3cqw;height:6.4cqw;min-height:0;}
+  .softap-page button:active{transform:scale(.96);}
+  /* 配网页不在板子里（2026-11-27 浩爷定）：手机连上 Soft AP 后在手机浏览器里
+     打开配网页选 Wi-Fi、输密码（DSH board-ap-config）；板子屏上只有连接热点页。 */
+  /* screen 7 · 连通测试 (in the merged long box) : the words
+     连通测试 themselves ARE the button — there is no separate
+     title and no separate 「测试」 bar. One row inside the
+     long box : the three-step chain on the left, the result
+     word in the middle, and a black 「连通测试」 button
+     pinned to the RIGHT-hand empty space of the box (in 4:3
+     the chain is tightened — steps closer, arrows closer,
+     type one size smaller — so the right side keeps room
+     for the button; 16:9 uses the identical row). Pressing
+     the button runs the chain — three numbered points with
+     an arrow between 1→2 and 2→3, each label UNDER its
+     number, lit one after another as the test walks along
+     it:
+       1 WiFi — is the WiFi link up
+       2 互联网 — can the board reach the internet at all
+       3 服务器 — can it reach the selected server
+     A point only lights (done) when its step actually
+     succeeds: its number becomes a tick, the dot turns
+     green, and the arrow AFTER it becomes a green tick too.
+     If a step fails the chain stops on that point (red dot
+     with a ✕, no moving on, later steps and arrows stay
+     untouched) and the result word between the chain and
+     the button names where it stopped — the same
+     stop-where-it-died language as screen 4. */
+  .chain{display:flex;flex-direction:column;gap:1.2cqw;padding:0;}
+  .chain-step{display:flex;align-items:center;gap:1.6cqw;position:relative;}
+  .chain-step:not(:last-child)::after{content:'';position:absolute;left:1.88cqw;top:4.35cqw;width:.45cqw;height:1.1cqw;background:#b9bbb3;border-radius:99px;}
+  .chain-step.done:not(:last-child)::after{background:var(--ok);}
+  .chain-dot{width:4.2cqw;height:4.2cqw;border-radius:50%;border:.45cqw solid #b9bbb3;color:#8a8a84;display:flex;align-items:center;justify-content:center;font-size:2.7cqw;font-weight:800;background:transparent;flex:none;}
+  .chain-label{font-size:3.2cqw;font-weight:700;color:#8a8a84;}
+  .chain-step.active .chain-dot{border-color:var(--screen-ink);color:var(--screen-ink);animation:stagePulse 1s ease-in-out infinite;}
+  .chain-step.active .chain-label{color:var(--screen-ink);}
+  /* passed step : the number becomes a tick and the whole dot
+     turns green — the same 「走通了」 reading as screen 4's
+     done stages, but green here so pass/fail reads at a glance */
+  .chain-step.done .chain-dot{background:var(--ok);border-color:var(--ok);color:#f4f4f0;animation:none;}
+  .chain-step.done .chain-label{color:var(--ok);}
+  /* failed step : the dot shows a ✕ and turns red, and the
+     chain stops on that step — nothing after it ever lights */
+  .chain-step.fail .chain-dot{background:var(--accent-red);border-color:var(--accent-red);color:#f4f4f0;animation:none;}
+  .chain-step.fail .chain-label{color:var(--accent-red);font-weight:800;}
+  /* 跳过（.skip，2026-11-26 补）：该步本次不测（不是通过）——
+     点里写「—」、灰边框灰字，label 灰字；链不停，只是不测这一步 */
+  .chain-step.skip .chain-dot{border-color:#b9bbb3;color:#8a8a84;background:transparent;}
+  .chain-step.skip .chain-label{color:#8a8a84;}
+  .chain-result{font-size:2.9cqw;font-weight:800;line-height:1.3;flex:1;text-align:center;min-width:0;}
+  /* screen 7 · the bottom two boxes are ONE long box now :
+     连通测试 and 设备ID merged into a single wide box that
+     spans the full grid width (grid-column 1 / -1). Inside
+     it there is ONE row : the three-step chain on the left
+     (数字在上、名字在数字下边 — 1 WiFi · 2 互联网 · 3 服务器,
+     steps in one horizontal row with an arrow between 1→2
+     and 2→3, steps and arrows tightened and the type one
+     size smaller so the right side stays free), the result
+     word in the middle, and the 「连通测试」 button itself
+     on the right — the words are the button, there is no
+     separate 「测试」 bar under the chain (that bar was the
+     element that got squeezed into a black line with
+     half-clipped fuzzy text under the server box). The
+     very bottom row of the box is the device ID on one
+     line : 「设备ID:」 + the 16-digit number (4-4-4-4), colon tight against the first digit. One shared
+     row, so 16:9 and 4:3 show the identical arrangement. */
+  .set-wide{grid-column:1 / -1;}
+  .set-wide-row{display:flex;align-items:center;gap:2cqw;}
+  .set-wide-row>*{flex:none;}
+  .set-wide-row .chain-result{flex:1;}
+  .chain-h{display:flex;align-items:flex-start;gap:1.7cqw;}
+  .chain-h .chain-step{flex-direction:column;align-items:center;gap:.6cqw;flex:none;}
+  .chain-h .chain-step:not(:last-child)::after{display:none;}
+  /* the arrows are drawn a touch longer and the steps sit a
+     little further apart — there was spare room in the row
+     (4:3 especially), and the looser spacing reads better.
+     One shared row, so 16:9 uses exactly the same arrow
+     length and step spacing as 4:3. */
+  .chain-arrow{font-size:3.4cqw;font-weight:800;color:#8a8a84;line-height:3.3cqw;flex:none;display:inline-block;transform:scaleX(1.4);}
+  /* once the step before it passes, the arrow itself becomes
+     a green tick too — the link into the next step is proven.
+     A failed step never reaches its arrow: it stays a grey → */
+  .chain-arrow.done{color:var(--ok);transform:none;}
+  /* the 「连通测试」 button : black fill like the other
+     primary buttons on this screen, pinned to the right
+     of the row by the flexible result word in the middle */
+  .chain-btn{border:.45cqw solid var(--screen-ink);background:var(--screen-ink);color:#f4f4f0;border-radius:2cqw;font-size:3.2cqw;font-weight:800;padding:0 2.2cqw;height:5.6cqw;min-height:0;white-space:nowrap;flex:none;}
+  .chain-btn:active{transform:scale(.96);}
+  /* inside THIS box only, the dots, gaps and rows step
+     down a notch so the chain plus the right-hand button
+     plus the 设备ID row stay fully inside the box's fixed
+     grid height — nothing is squeezed or clipped :
+     nothing here is smaller than the settings boxes' own
+     text */
+  /* rows pulled UP a touch (tighter gap and padding than the
+     first pass) so the box fits one more row — the 版本号 row
+     under 设备ID — inside its fixed grid height */
+  .set-wide{gap:.35cqw;padding-top:.55cqw;padding-bottom:.55cqw;}
+  .set-wide .chain-dot{width:3.3cqw;height:3.3cqw;font-size:2.4cqw;}
+  .set-wide .chain-label{font-size:2.7cqw;line-height:1.15;}
+  .set-wide .set-id-row{padding-top:.4cqw;}
+  .set-wide .set-id-num{font-size:3.6cqw;}
+  /* 4:3 : the middle result word gets the narrowest slot in
+     the row — one size smaller again and never wraps, so
+     「全部连通」 stays on one line next to the button */
+  .viewport.ratio-43 .chain-result{font-size:2.6cqw;white-space:nowrap;}
+  .set-id-row{display:flex;align-items:baseline;gap:1.6cqw;border-top:.35cqw solid #b9bbb3;padding-top:1cqw;font-size:3.4cqw;font-weight:700;color:#3c3e3a;}
+  /* screen 7 · 设备ID row carries the 「显示设备二维码」 button
+     right after the number (pushed to the row's right end).
+     The row centres its items so the button sits square with
+     the ID text; the number steps down a notch inside the
+     wide box so label + number + button stay on ONE line in
+     both ratios (the 4:3 visible width is the tight one). */
+  .set-wide .set-id-row{align-items:center;gap:1.2cqw;}
+  .set-wide .set-id-row .set-id-num{font-size:3cqw;}
+  /* the ID row never wraps: label and number are flex:none
+     and nowrap in both ratios — in 4:3 the narrower visible
+     width once wrapped 「设备ID」 onto two lines, grew the
+     row and pushed the 版本号 row out of the long box. In
+     4:3 the number and the button each step down a notch so
+     the whole row — label, number, button — stays on one
+     line with room to spare. */
+  .set-wide .set-id-row>span{flex:none;white-space:nowrap;}
+  .viewport.ratio-43 .set-wide .set-id-row .set-id-num{font-size:2.8cqw;}
+  .viewport.ratio-43 .qr-show-btn{font-size:2.55cqw;padding:0 1cqw;}
+  /* 设备ID display is unified in BOTH ratios : 「设备ID:」
+     with the colon tight against the first digit (zero space
+     after the colon), then the number grouped 4-4-4-4 with
+     ONE normal space between groups — 设备ID:2040 0598 3277 3436.
+     Never the continuous 16-digit form (2040059832773436) on
+     any screen face. The group spaces are NOT tightened in
+     4:3 (no negative word-spacing / letter-spacing): both
+     ratios show the identical grouped spacing, and the row
+     still fits with the 「显示设备二维码」 button in full.
+     Exceptions that stay continuous are NOT screen-face
+     displays: the QR payload and the soft AP name
+     (JianTi-3436) is the soft AP name and keeps
+     its continuous form; the QR payload itself is the bare 16 digits. */
+  .viewport.ratio-43 .set-wide .set-id-row{gap:.4cqw;}
+  .qr-show-btn{margin-left:auto;flex:none;border:.45cqw solid var(--screen-ink);background:#f2f3ef;color:var(--screen-ink);border-radius:2cqw;font-size:2.7cqw;font-weight:800;padding:0 1.2cqw;height:4.4cqw;min-height:0;white-space:nowrap;}
+  .qr-show-btn:active{transform:scale(.96);}
+  /* screen 7 · the device QR page : NOT a settings item either.
+     It only exists while the QR is being shown — pressing
+     「显示设备二维码」 (in the 设备ID row of the long box)
+     brings this page up over the whole screen, and it holds
+     NOTHING but the enlarged QR code and a 「关闭」 button:
+     no title, and the device ID number is NOT repeated here
+     (it is already on the settings page behind, and it lives
+     inside the code itself). The board is an embedded
+     terminal, so the code is generated by the same rule as
+     the App's screen-7 feature of the same name: the payload
+     binds the device type (embedded ＝ 嵌入式) together with
+     the 16-digit device ID itself — 2040059832773436
+     for this board (digit 1 = type code 1 = embedded, the
+     remaining 15 digits are the device number) — so a scan
+     identifies both what kind of terminal it is and which
+     one it is. 「关闭」 dismisses
+     the page and returns to settings. */
+  /* 2026-11-26 补：页内纵向预算（16:9 屏高 56.25cqw）——码 46cqw＋
+     页上下内边距 1.2cqw×2＋间距 1.2cqw＋按钮高 5.2cqw＝54.8cqw，放得下、不裁切 */
+  .device-qr-page{
+    position:absolute;inset:0;z-index:6;background:var(--screen);color:var(--screen-ink);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:1.2cqw;text-align:center;padding:1.2cqw 5cqw;
+  }
+  .device-qr-page[hidden]{display:none;}
+  /* 4:3 : same pull-in as the soft AP page — cover exactly
+     the visible screen, centred like 16:9 */
+  .viewport.ratio-43 .device-qr-page{right:25%;}
+  /* 2026-11-26 补：码 46cqw（板子 1024×600 屏上约 480×480、约 47% 屏宽）；
+     4:3 下覆盖 35cqw（4:3 的 stage 宽是可见屏的 133.333%，46cqw 会撑爆） */
+  .device-qr-code{width:46cqw;height:46cqw;display:block;flex:none;}
+  .viewport.ratio-43 .device-qr-code{width:35cqw;height:35cqw;}
+  /* 2026-11-26 补：「关闭」改扁平灰（次按钮同款），不许黑色填充 */
+  .device-qr-page button{border:.45cqw solid var(--screen-ink);background:#f2f3ef;color:var(--screen-ink);border-radius:2.4cqw;font-size:3.6cqw;font-weight:800;padding:0 3cqw;height:5.2cqw;min-height:0;}
+  .device-qr-page button:active{transform:scale(.96);}
+  /* ---------- screen 8 : claim (领取) ---------- */
+  .claim-status{margin-top:.6cqw;padding:1cqw 2.6cqw;display:flex;justify-content:space-between;align-items:center;gap:2cqw;}
+  .claim-status .big{font-size:4.1cqw;font-weight:800;}
+  .claim-status .big .n{font-size:5.4cqw;}
+  .claim-status .small{font-size:3cqw;font-weight:600;color:#3c3e3a;text-align:right;line-height:1.4;}
+  .claim-grid{margin-top:1.2cqw;display:grid;grid-template-columns:1fr 1fr;gap:1.2cqw;flex:1;min-height:0;}
+  .claim-box{padding:1.2cqw 2.2cqw;display:flex;flex-direction:column;gap:.8cqw;min-height:0;overflow:hidden;}
+  .claim-box h4{margin:0;font-size:4.3cqw;font-weight:800;}
+  .claim-box button{border:.45cqw solid var(--screen-ink);border-radius:2cqw;font-size:3.3cqw;font-weight:800;padding:0 1.6cqw;height:5.4cqw;min-height:0;background:var(--screen-ink);color:#f4f4f0;flex:none;margin-top:auto;}
+  .claim-box button.ghost{background:#f2f3ef;color:var(--screen-ink);}
+  .claim-box button:active{transform:scale(.96);}
+  .claim-box button[hidden]{display:none;}
+  .claim-feedback{margin-top:.7cqw;font-size:3.2cqw;font-weight:800;line-height:1.3;min-height:3.6cqw;}
+  .viewport.ratio-43 .claim-box h4{font-size:4.1cqw;}
+  .viewport.ratio-43 .claim-status .small{font-size:2.9cqw;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="layout">
+    <!-- ================= device ================= -->
+    <div class="device-col">
+      <div class="ratio-bar" aria-label="屏幕比例切换">
+        <span class="ratio-label">屏幕比例</span>
+        <div class="ratio-toggle" role="group" aria-label="选择屏幕比例">
+          <button type="button" id="ratio169Btn" class="active" aria-pressed="true">16 : 9</button>
+          <button type="button" id="ratio43Btn" aria-pressed="false">4 : 3</button>
+        </div>
+      </div>
+      <div class="device" aria-label="简题">
+        <div class="bezel">
+          <div class="viewport ratio-169" id="viewport">
+            <div class="stage" id="stage">
+            <div class="track" id="track">
+
+              <!-- 1 · 锁屏（电子钟）：回到改之前的锁屏样子——四框排开：
+                   左上简题介绍（简题 · 极简作业AI助手）、右上时间（大字、
+                   只到分）、左下日期＋27℃＋天气状况、右下 MEMO；右上角只留设置
+                   小齿轮（入口）；底部什么都不留，没有箭头、不写字。
+                   左滑一下才解锁进拍题，点按不解锁。16:9 与 4:3 同一个样子。
+                   时间／温度／天气状况／MEMO 由服务端下发（GET /lockscreen，见文末模拟）：
+                   温度取不到显示 ---°C；天气状况取不到留空；MEMO 只存一条、来新的推掉旧的，断网显示上次那条。 -->
+              <section class="screen scr" aria-label="第1屏 锁屏">
+                <div class="statusbar">
+                  <span></span>
+                  <span class="right">
+                    <button class="gear-btn" id="settingsBtn" type="button" aria-label="设置" title="设置">
+                      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z" stroke="currentColor" stroke-width="1.8"/><path d="M19.4 13.6a7.6 7.6 0 0 0 0-3.2l2-1.5-2-3.4-2.3 1a7.7 7.7 0 0 0-2.8-1.6L13.9 2h-3.8l-.4 2.9a7.7 7.7 0 0 0-2.8 1.6l-2.3-1-2 3.4 2 1.5a7.6 7.6 0 0 0 0 3.2l-2 1.5 2 3.4 2.3-1a7.7 7.7 0 0 0 2.8 1.6l.4 2.9h3.8l.4-2.9a7.7 7.7 0 0 0 2.8-1.6l2.3 1 2-3.4-2-1.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+                    </button>
+                  </span>
+                </div>
+                <div class="clock-main">
+                  <div class="time-row">
+                    <div class="box brand-box">
+                      <div class="brand-word"><span>简</span><span>题</span></div>
+                      <div class="brand-sub"><span>极</span><span>简</span><span>作</span><span>业</span><span>A</span><span>I</span><span>助</span><span>手</span></div>
+                    </div>
+                    <div class="box time-box">
+                      <div class="time-big num"><span id="clockTime">07:48</span></div>
+                    </div>
+                  </div>
+                  <div class="clock-sub">
+                    <div class="box date-box">
+                      <div class="date-main">
+                        <div class="date-md num" id="clockMonthDay">11月14日</div>
+                        <div class="date-week" id="clockWeek">星期六</div>
+                      </div>
+                      <div class="temp-line"><span class="temp num">---°C</span><span class="cond num"></span></div>
+                    </div>
+                    <div class="box memo-box">
+                      <div class="memo-tag">MEMO</div>
+                      <div class="memo-text">先自己想一想，<br>卡住了再拍题。</div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <!-- 2 · 拍题主界面 -->
+              <section class="screen scr" aria-label="第2屏 home">
+                <div class="statusbar">
+                  <span></span>
+                  <span class="right">
+                    <span class="srv" id="srvPill"><i></i><span class="srv-txt">服务器已连接</span></span>
+                    <button class="gear-btn" id="settingsBtn2" type="button" aria-label="设置" title="设置">
+                      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z" stroke="currentColor" stroke-width="1.8"/><path d="M19.4 13.6a7.6 7.6 0 0 0 0-3.2l2-1.5-2-3.4-2.3 1a7.7 7.7 0 0 0-2.8-1.6L13.9 2h-3.8l-.4 2.9a7.7 7.7 0 0 0-2.8 1.6l-2.3-1-2 3.4 2 1.5a7.6 7.6 0 0 0 0 3.2l-2 1.5 2 3.4 2.3-1a7.7 7.7 0 0 0 2.8 1.6l.4 2.9h3.8l.4-2.9a7.7 7.7 0 0 0 2.8-1.6l2.3 1 2-3.4-2-1.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+                    </button>
+                  </span>
+                </div>
+                <div class="shoot-main">
+                  <div class="box card-box">
+                    <span>解题卡 · 今日剩余</span>
+                    <span class="n num"><span class="card-count" data-card-balance></span> <small>/ 5 张</small></span>
+                  </div>
+                  <div class="shoot-sub">拍到几道是几道</div>
+                  <div class="shoot-title"><span>简单</span><span>拍题</span></div>
+                  <button class="shoot-btn" id="toFinder" type="button" aria-label="拍照"><span class="cam"></span></button>
+                </div>
+              </section>
+
+              <!-- 3 · 取景器 -->
+              <section class="screen finder" aria-label="第3屏 拍摄">
+                <div class="finder-top">拍题中</div>
+                <div class="paper-wrap">
+                  <span class="corner c-tl"></span><span class="corner c-tr"></span>
+                  <span class="corner c-bl"></span><span class="corner c-br"></span>
+                </div>
+                <div class="finder-bar">
+                  <button class="back-circle" id="finderBack" type="button" aria-label="返回">
+                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8.6 5.4 4.2 9.8l4.4 4.4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.4 9.8h9.3a5.6 5.6 0 0 1 0 11.2h-2.9" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+                  </button>
+                  <button class="shutter" id="shutterBtn" type="button" aria-label="拍下这道题"><i></i></button>
+                  <button class="confirm-circle" id="confirmBtn" type="button" aria-label="确定发送">
+                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4.5 12.6 9.8 17.9 19.5 6.2" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  </button>
+                </div>
+              </section>
+
+              <!-- 4 · 发送中 / 等答案（跳转动画单独一屏） -->
+              <section class="screen scr" aria-label="第4屏 处理">
+                <div class="result-main">
+                  <div class="wait-state" id="waitState">
+                    <div class="wait-clock num" id="miniClock4">07:48</div>
+                    <div class="wait-big">简题 处理中<span id="waitDots">…</span></div>
+                    <div class="wait-bar"><div class="wait-fill" id="waitFill"></div></div>
+                    <div class="send-stages" id="sendStages" aria-label="发送五阶段">
+                      <div class="send-stage"><span class="stage-dot num">1</span><span class="stage-label">上传</span></div>
+                      <div class="send-stage"><span class="stage-dot num">2</span><span class="stage-label">网关</span></div>
+                      <div class="send-stage"><span class="stage-dot num">3</span><span class="stage-label">大模型</span></div>
+                      <div class="send-stage"><span class="stage-dot num">4</span><span class="stage-label">NLP</span></div>
+                      <div class="send-stage"><span class="stage-dot num">5</span><span class="stage-label">下发</span></div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <!-- 5 · 思路（循环页 A）：一题一页，思路右侧一个「解题卡」，底部只翻题 -->
+              <section class="screen scr" aria-label="第5屏 思路">
+                <div class="result-main">
+                  <div class="done-state" id="doneState">
+                    <div class="result-head head-with-back">
+                      <button class="back-circle back-head" id="ideaBackTop" type="button" aria-label="返回拍题页">
+                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 11.2 12 4l8 7.2" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.2 9.6V20h11.6V9.6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 20v-5.2h4V20" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                      </button>
+                      <div class="recognize-line num" id="recognizeLine">共5题第1题 · 思路</div>
+                      <div class="card-action"><button class="card-btn" id="cardBtn" type="button">解题卡 <span class="card-count num" data-card-balance></span>张</button></div>
+                    </div>
+                    <div class="box idea-row">
+                      <div class="idea-main">
+                        <ol class="idea-steps" id="ideaList">
+                          <li>5 × (−2) 先算出来，是 −10</li>
+                          <li>−(−4) 变成 +4，式子成了 (−3) + (−10) + 4</li>
+                          <li>(−3) 加 (−10) 是 −13，剩下的 −13 + 4 接着算</li>
+                        </ol>
+                      </div>
+                    </div>
+                    <div class="q-nav">
+                      <button class="btn-ghost" id="qPrevBtn" type="button">上一题</button>
+                      <button class="btn-solid" id="qNextBtn" type="button">下一题</button>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <!-- 6 · 结果（循环页 B）：在思路页用解题卡打开后才到达，一题一页，跟 A 页绑在一起 -->
+              <section class="screen scr" aria-label="第6屏 结果">
+                <div class="result-main">
+                  <div class="done-state">
+                    <div class="result-head head-with-back">
+                      <button class="back-circle back-head" id="resultBackTop" type="button" aria-label="返回拍题页">
+                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 11.2 12 4l8 7.2" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.2 9.6V20h11.6V9.6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 20v-5.2h4V20" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                      </button>
+                      <div class="recognize-line num" id="resultLine">共5题第1题 · 结果</div>
+                      <button class="back-circle back-head head-right" id="rBackBtn" type="button" aria-label="返回本题思路页">
+                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8.6 5.4 4.2 9.8l4.4 4.4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.4 9.8h9.3a5.6 5.6 0 0 1 0 11.2h-2.9" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+                      </button>
+                    </div>
+                    <div class="box idea-row">
+                      <div class="idea-main">
+                        <ol class="process-chain num" id="processList">
+                          <li>(−3) + 5 × (−2) − (−4)</li>
+                          <li>= (−3) + (−10) + 4</li>
+                          <li>= −13 + 4</li>
+                        </ol>
+                        <div class="q-answer show num" id="resultAnswer">= −9</div>
+                      </div>
+                    </div>
+                    <!-- 结果页是单向门：没有上一题／下一题，底部
+                         也不放任何按钮（省下的高度给结果框，多
+                         显示一行）；回本题思路页的「返回」是顶行
+                         右上角的拐弯箭头圆钮——点它回到这一道题
+                         的思路页（第 5 屏同一道题），不能从结果页
+                         直接跳到别的题。顶行左上角的小房子是
+                         Home 键，直回第 2 屏拍题页，跟右上角的
+                         拐弯箭头是两层退法。 -->
+                  </div>
+                </div>
+              </section>
+
+              <!-- 7 · 设置：终端唯一设置入口，第一屏齿轮进；网络不通／拍题无反应也跳到这一屏 -->
+              <section class="screen scr" aria-label="第7屏 设置">
+                <div class="result-main">
+                  <div class="result-head head-with-back">
+                    <button class="back-circle back-head" id="settingsBack" type="button" aria-label="返回拍题页">
+                      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 11.2 12 4l8 7.2" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.2 9.6V20h11.6V9.6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 20v-5.2h4V20" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </button>
+                    <div class="recognize-line">设置</div>
+                  </div>
+                  <div class="settings-grid">
+                    <!-- 网络连接只显示状态（2026-11-27 浩爷定）：SSID 不要了，只留
+                         「网络已连接／网络未连接」两种状态；信号强弱也不要了。
+                         演示：点状态行切换两种状态。 -->
+                    <div class="box set-box">
+                      <div class="set-title">网络连接</div>
+                      <div class="set-line" id="netStatusLine" role="button" tabindex="0"><span>网络状态</span><b id="netStatusValue">网络已连接</b></div>
+                      <button type="button" id="configWifiBtn" class="config-wifi-btn">配置 Wi-Fi</button>
+                    </div>
+                    <div class="box set-box">
+                      <div class="set-title">服务器连接</div>
+                      <div class="srv-opts">
+                        <div class="srv-opt active" data-server="pub" role="button" tabindex="0" aria-pressed="true">
+                          <span class="srv-name"><i class="srv-dot"></i>官方服务器</span>
+                        </div>
+                        <div class="srv-opt" data-server="lan" role="button" tabindex="0" aria-pressed="false">
+                          <span class="srv-name"><i class="srv-dot"></i>自有服务器</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="box set-box set-wide">
+                      <div class="set-wide-row">
+                        <div class="chain-h" id="chainTest" aria-label="连通测试三步">
+                          <div class="chain-step"><span class="chain-dot num">1</span><span class="chain-label">WiFi</span></div>
+                          <span class="chain-arrow" aria-hidden="true">→</span>
+                          <div class="chain-step"><span class="chain-dot num">2</span><span class="chain-label">互联网</span></div>
+                          <span class="chain-arrow" aria-hidden="true">→</span>
+                          <div class="chain-step"><span class="chain-dot num">3</span><span class="chain-label">服务器</span></div>
+                        </div>
+                        <div class="chain-result" id="chainResult"></div>
+                        <button type="button" id="testChain" class="chain-btn">连通测试</button>
+                      </div>
+                      <div class="set-id-row"><span>设备ID:<span class="set-id-num num">2040 0598 3277 3436</span></span><button type="button" id="showDeviceQr" class="qr-show-btn">显示设备二维码</button></div>
+                      <div class="set-ver-row"><span>版本号：</span><b class="num">V1.0</b></div>
+                    </div>
+                  </div>
+                  <!-- soft AP 专用页：平时不存在、不占设置页；只有点「配置 Wi-Fi」
+                       才启动 soft AP 并强制整屏弹出这一页，显示热点名（JianTi-3436，
+                       品牌＋设备ID末4位；2026-11-27 浩爷定：热点名不许带16位长号，
+                       别人家的 soft AP 都是几个字母＋数字、不超10位）。
+                       手机连上后在手机浏览器打开配网页选 Wi-Fi、输密码，
+                       首配时填自有服务器 IP（192.168.4.1，写入同一份配置）；
+                       以后改 IP 在手机第 16 屏网关弹窗填（PRD v5.17 定 A）。
+                       2026-11-26 补：配网页里不放服务器二选一（PRD §5.4）；
+                       服务器在设置页选、由服务端下推到板子。 -->
+                  <div class="softap-page" id="softApPage" hidden>
+                    <div class="softap-title">连接热点</div>
+                    <div class="softap-name num">JianTi-3436</div>
+                    <p class="softap-note">手机连接热点JianTi-3436<br>浏览器请访问192.168.4.1</p>
+                    <button type="button" id="softApClose">返回设置</button>
+                  </div>
+                  <!-- 配网页不在板子里（2026-11-27 浩爷定）：手机连上 Soft AP 后，
+                       在手机浏览器里打开配网页选 Wi-Fi、输密码（DSH board-ap-config）；
+                       板子屏上只有连接热点页，热点页只留「返回设置」。 -->
+                  <!-- 设备二维码整屏页：平时不存在、不占设置页；只有点设备ID
+                       后边的「显示设备二维码」才整屏弹出。整页只留放大后的
+                       二维码和一个「关闭」——不带标题、不重复显示设备ID数字。
+                       （2026-11-27 浩爷再定：只留码＋关闭，v117 的标题／说明／
+                       设备号是画蛇添足，已撤回；关闭按钮不许满宽拉伸，居中按内容定宽。）
+                       板子是嵌入式终端，码按 App 第 7 屏同名功能的规则生成：
+                       码内容就是这串 16 位设备ID（2040059832773436）：
+                       第 1 位是类型码 1＝嵌入式、后 15 位是设备号，不单独剥开。
+                       码按 480×480 验过的好尺寸（板子 1024×600 屏上约 47% 宽），
+                       单张完整码，不平铺。（2026-11-26 补） -->
+                  <div class="device-qr-page" id="deviceQrPage" hidden>
+                    <svg class="device-qr-code" viewBox="-4 -4 33 33" role="img" aria-label="设备二维码"><path fill="#111211" d="M0 0h1v1h-1zM1 0h1v1h-1zM2 0h1v1h-1zM3 0h1v1h-1zM4 0h1v1h-1zM5 0h1v1h-1zM6 0h1v1h-1zM8 0h1v1h-1zM9 0h1v1h-1zM14 0h1v1h-1zM16 0h1v1h-1zM18 0h1v1h-1zM19 0h1v1h-1zM20 0h1v1h-1zM21 0h1v1h-1zM22 0h1v1h-1zM23 0h1v1h-1zM24 0h1v1h-1zM0 1h1v1h-1zM6 1h1v1h-1zM9 1h1v1h-1zM12 1h1v1h-1zM14 1h1v1h-1zM16 1h1v1h-1zM18 1h1v1h-1zM24 1h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM8 2h1v1h-1zM10 2h1v1h-1zM13 2h1v1h-1zM16 2h1v1h-1zM18 2h1v1h-1zM20 2h1v1h-1zM21 2h1v1h-1zM22 2h1v1h-1zM24 2h1v1h-1zM0 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM6 3h1v1h-1zM9 3h1v1h-1zM11 3h1v1h-1zM14 3h1v1h-1zM18 3h1v1h-1zM20 3h1v1h-1zM21 3h1v1h-1zM22 3h1v1h-1zM24 3h1v1h-1zM0 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM6 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1zM11 4h1v1h-1zM12 4h1v1h-1zM16 4h1v1h-1zM18 4h1v1h-1zM20 4h1v1h-1zM21 4h1v1h-1zM22 4h1v1h-1zM24 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM10 5h1v1h-1zM14 5h1v1h-1zM18 5h1v1h-1zM24 5h1v1h-1zM0 6h1v1h-1zM1 6h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h1v1h-1zM18 6h1v1h-1zM19 6h1v1h-1zM20 6h1v1h-1zM21 6h1v1h-1zM22 6h1v1h-1zM23 6h1v1h-1zM24 6h1v1h-1zM8 7h1v1h-1zM9 7h1v1h-1zM10 7h1v1h-1zM12 7h1v1h-1zM14 7h1v1h-1zM15 7h1v1h-1zM5 8h1v1h-1zM6 8h1v1h-1zM10 8h1v1h-1zM12 8h1v1h-1zM14 8h1v1h-1zM18 8h1v1h-1zM20 8h1v1h-1zM22 8h1v1h-1zM24 8h1v1h-1zM0 9h1v1h-1zM1 9h1v1h-1zM2 9h1v1h-1zM3 9h1v1h-1zM4 9h1v1h-1zM5 9h1v1h-1zM9 9h1v1h-1zM11 9h1v1h-1zM16 9h1v1h-1zM18 9h1v1h-1zM19 9h1v1h-1zM21 9h1v1h-1zM22 9h1v1h-1zM23 9h1v1h-1zM24 9h1v1h-1zM0 10h1v1h-1zM1 10h1v1h-1zM2 10h1v1h-1zM3 10h1v1h-1zM6 10h1v1h-1zM9 10h1v1h-1zM12 10h1v1h-1zM16 10h1v1h-1zM18 10h1v1h-1zM20 10h1v1h-1zM22 10h1v1h-1zM24 10h1v1h-1zM0 11h1v1h-1zM1 11h1v1h-1zM2 11h1v1h-1zM4 11h1v1h-1zM8 11h1v1h-1zM9 11h1v1h-1zM10 11h1v1h-1zM14 11h1v1h-1zM17 11h1v1h-1zM18 11h1v1h-1zM19 11h1v1h-1zM20 11h1v1h-1zM21 11h1v1h-1zM22 11h1v1h-1zM24 11h1v1h-1zM3 12h1v1h-1zM5 12h1v1h-1zM6 12h1v1h-1zM7 12h1v1h-1zM8 12h1v1h-1zM9 12h1v1h-1zM10 12h1v1h-1zM13 12h1v1h-1zM15 12h1v1h-1zM17 12h1v1h-1zM18 12h1v1h-1zM19 12h1v1h-1zM20 12h1v1h-1zM22 12h1v1h-1zM23 12h1v1h-1zM24 12h1v1h-1zM0 13h1v1h-1zM3 13h1v1h-1zM5 13h1v1h-1zM8 13h1v1h-1zM17 13h1v1h-1zM18 13h1v1h-1zM21 13h1v1h-1zM24 13h1v1h-1zM0 14h1v1h-1zM5 14h1v1h-1zM6 14h1v1h-1zM8 14h1v1h-1zM9 14h1v1h-1zM11 14h1v1h-1zM12 14h1v1h-1zM13 14h1v1h-1zM14 14h1v1h-1zM15 14h1v1h-1zM16 14h1v1h-1zM17 14h1v1h-1zM22 14h1v1h-1zM23 14h1v1h-1zM0 15h1v1h-1zM4 15h1v1h-1zM5 15h1v1h-1zM8 15h1v1h-1zM9 15h1v1h-1zM12 15h1v1h-1zM14 15h1v1h-1zM16 15h1v1h-1zM20 15h1v1h-1zM21 15h1v1h-1zM22 15h1v1h-1zM24 15h1v1h-1zM0 16h1v1h-1zM2 16h1v1h-1zM4 16h1v1h-1zM5 16h1v1h-1zM6 16h1v1h-1zM8 16h1v1h-1zM12 16h1v1h-1zM13 16h1v1h-1zM14 16h1v1h-1zM15 16h1v1h-1zM16 16h1v1h-1zM17 16h1v1h-1zM18 16h1v1h-1zM19 16h1v1h-1zM20 16h1v1h-1zM21 16h1v1h-1zM23 16h1v1h-1zM8 17h1v1h-1zM10 17h1v1h-1zM13 17h1v1h-1zM14 17h1v1h-1zM16 17h1v1h-1zM20 17h1v1h-1zM21 17h1v1h-1zM24 17h1v1h-1zM0 18h1v1h-1zM1 18h1v1h-1zM2 18h1v1h-1zM3 18h1v1h-1zM4 18h1v1h-1zM5 18h1v1h-1zM6 18h1v1h-1zM9 18h1v1h-1zM10 18h1v1h-1zM13 18h1v1h-1zM15 18h1v1h-1zM16 18h1v1h-1zM18 18h1v1h-1zM20 18h1v1h-1zM22 18h1v1h-1zM23 18h1v1h-1zM24 18h1v1h-1zM0 19h1v1h-1zM6 19h1v1h-1zM8 19h1v1h-1zM10 19h1v1h-1zM12 19h1v1h-1zM15 19h1v1h-1zM16 19h1v1h-1zM20 19h1v1h-1zM21 19h1v1h-1zM24 19h1v1h-1zM0 20h1v1h-1zM2 20h1v1h-1zM3 20h1v1h-1zM4 20h1v1h-1zM6 20h1v1h-1zM10 20h1v1h-1zM13 20h1v1h-1zM14 20h1v1h-1zM16 20h1v1h-1zM17 20h1v1h-1zM18 20h1v1h-1zM19 20h1v1h-1zM20 20h1v1h-1zM23 20h1v1h-1zM24 20h1v1h-1zM0 21h1v1h-1zM2 21h1v1h-1zM3 21h1v1h-1zM4 21h1v1h-1zM6 21h1v1h-1zM9 21h1v1h-1zM11 21h1v1h-1zM12 21h1v1h-1zM13 21h1v1h-1zM14 21h1v1h-1zM17 21h1v1h-1zM20 21h1v1h-1zM21 21h1v1h-1zM22 21h1v1h-1zM24 21h1v1h-1zM0 22h1v1h-1zM2 22h1v1h-1zM3 22h1v1h-1zM4 22h1v1h-1zM6 22h1v1h-1zM9 22h1v1h-1zM10 22h1v1h-1zM12 22h1v1h-1zM13 22h1v1h-1zM16 22h1v1h-1zM18 22h1v1h-1zM24 22h1v1h-1zM0 23h1v1h-1zM6 23h1v1h-1zM10 23h1v1h-1zM11 23h1v1h-1zM12 23h1v1h-1zM13 23h1v1h-1zM15 23h1v1h-1zM18 23h1v1h-1zM20 23h1v1h-1zM21 23h1v1h-1zM23 23h1v1h-1zM24 23h1v1h-1zM0 24h1v1h-1zM1 24h1v1h-1zM2 24h1v1h-1zM3 24h1v1h-1zM4 24h1v1h-1zM5 24h1v1h-1zM6 24h1v1h-1zM11 24h1v1h-1zM12 24h1v1h-1zM15 24h1v1h-1zM16 24h1v1h-1zM18 24h1v1h-1zM20 24h1v1h-1zM23 24h1v1h-1zM24 24h1v1h-1z"/></svg>
+                    <button type="button" id="deviceQrClose">关闭</button>
+                  </div>
+                </div>
+              </section>
+
+              <!-- 8 · 领取：解题卡用完时领卡的页，就叫「领取」——自己来预支，或向家长申请 -->
+              <section class="screen scr" aria-label="第8屏 领取">
+                <div class="result-main">
+                  <div class="result-head head-with-back">
+                    <button class="back-circle back-head" id="claimBack" type="button" aria-label="返回拍题页">
+                      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 11.2 12 4l8 7.2" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.2 9.6V20h11.6V9.6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 20v-5.2h4V20" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </button>
+                    <div class="recognize-line">领取 · 解题卡</div>
+                    <button class="back-circle back-head head-right" id="claimReturnBtn" type="button" aria-label="返回思路页">
+                      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8.6 5.4 4.2 9.8l4.4 4.4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.4 9.8h9.3a5.6 5.6 0 0 1 0 11.2h-2.9" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+                    </button>
+                  </div>
+                  <div class="box claim-status">
+                    <span class="big">今日剩余 <span class="n num" data-card-balance></span> 张</span>
+                    <span class="small">已预支 <span class="num" id="advanceCount">0</span> 张</span>
+                  </div>
+                  <div class="claim-grid">
+                    <div class="box claim-box">
+                      <h4>自己来预支</h4>
+                      <button type="button" id="claimAdvance">领取 1 张</button>
+                    </div>
+                    <div class="box claim-box">
+                      <h4>向家长申请</h4>
+                      <button type="button" id="claimAsk">发送申请</button>
+                    </div>
+                  </div>
+                  <div class="claim-feedback" id="claimFeedback"></div>
+                </div>
+              </section>
+
+            </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <nav class="flow" aria-label="八屏流程">
+        <button type="button" data-goto="0" class="active"><span class="fno">第 1 屏</span><span class="fname">锁屏</span></button>
+        <button type="button" data-goto="1"><span class="fno">第 2 屏</span><span class="fname">home</span></button>
+        <button type="button" data-goto="2"><span class="fno">第 3 屏</span><span class="fname">拍摄</span></button>
+        <button type="button" data-goto="3"><span class="fno">第 4 屏</span><span class="fname">处理</span></button>
+        <button type="button" data-goto="4"><span class="fno">第 5 屏</span><span class="fname">思路</span></button>
+        <button type="button" data-goto="5"><span class="fno">第 6 屏</span><span class="fname">结果</span></button>
+        <button type="button" data-goto="6"><span class="fno">第 7 屏</span><span class="fname">设置</span></button>
+        <button type="button" data-goto="7"><span class="fno">第 8 屏</span><span class="fname">领取</span></button>
+      </nav>
+      <div class="navrow">
+        <button type="button" id="prevBtn">← 上一屏</button>
+        <div class="pgdots" id="pgdots"><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <button type="button" id="nextBtn">下一屏 →</button>
+      </div>
+    </div>
+    </div>
+</div>
+
+<script>
+(function(){
+  var track = document.getElementById('track');
+  var viewport = document.getElementById('viewport');
+  var flowBtns = Array.prototype.slice.call(document.querySelectorAll('.flow button'));
+  var dots = Array.prototype.slice.call(document.querySelectorAll('#pgdots i'));
+  var current = 0, total = 8;
+  var waitTimer = null;
+  var waitTimers = [];
+  /* 解题卡余额 —— 全页唯一数据源（真机上由网关下发）。
+     第二屏「今日剩余」和第五屏按钮「解题卡 N张」不各写各的数：
+     两处都只是这个变量的显示，渲染只走 renderCardBalance() 一条路，
+     扣一张改这一个变量，两处一起变。 */
+  var cardBalance = 5;
+  function renderCardBalance(){
+    Array.prototype.forEach.call(document.querySelectorAll('[data-card-balance]'), function(el){
+      el.textContent = cardBalance;
+    });
+  }
+
+  function render(){
+    track.style.transform = 'translateX(' + (-current * 100) + '%)';
+    flowBtns.forEach(function(b,i){ b.classList.toggle('active', i === current); });
+    dots.forEach(function(d,i){ d.classList.toggle('on', i === current); });
+  }
+  function goTo(i, animate){
+    current = Math.max(0, Math.min(total - 1, i));
+    /* 按钮/键盘/自动跳转一帧落定（2026-11-27：切屏 0.38s 滑动动画
+       让截图拍在半路上，左边切、右边露邻屏）；拖拽收尾传
+       animate=true，保留滑动收尾 */
+    if (!animate) track.classList.add('dragging');
+    render();
+    if (!animate) { void track.offsetWidth; track.classList.remove('dragging'); }
+    if (current === 0 && window.__lockRefresh) window.__lockRefresh();
+    if (current === 3) startWaiting();
+    else clearWaiting();
+  }
+
+  /* --- screen 4 is the sending page on its own : a five-stage
+     state machine under the progress bar —
+       1 上传 → 2 网关 → 3 大模型 → 4 NLP → 5 下发
+     NLP is the step after the model answers, before the
+     result is delivered (下发).
+     Each stage lights up only when its step completes, and the
+     next stage starts from that completion — on the real board
+     stages 2, 3 and 4 advance when the gateway pushes its
+     status back (received / model done / NLP done), so if the
+     flow dies somewhere the row simply stops advancing and
+     stays frozen on the stage where it died: the row IS the
+     state check. Only when all five stages are done (the
+     question has been delivered) does the page slide on to
+     the idea screen (screen 5) by itself. Leaving this screen
+     cancels every pending step. --- */
+  var SEND_STAGES = 5;
+  var SEND_DURATIONS = [500, 500, 1100, 600, 500];  /* 大模型 takes longest */
+  function clearWaiting(){
+    if (waitTimer) { clearTimeout(waitTimer); waitTimer = null; }
+    if (waitTimers) waitTimers.forEach(function(t){ clearTimeout(t); });
+    waitTimers = [];
+  }
+  function startWaiting(){
+    clearWaiting();
+    var fill = document.getElementById('waitFill');
+    var stages = Array.prototype.slice.call(document.querySelectorAll('#sendStages .send-stage'));
+    stages.forEach(function(s, i){
+      s.classList.remove('active', 'done');
+      s.querySelector('.stage-dot').textContent = i + 1;
+    });
+    fill.style.width = '0';
+    void fill.offsetWidth;
+    var elapsed = 0;
+    stages.forEach(function(s, i){
+      /* stage i becomes the running one */
+      waitTimers.push(setTimeout(function(){
+        s.classList.add('active');
+      }, elapsed));
+      elapsed += SEND_DURATIONS[i];
+      /* stage i completes: it stays lit (done), bar moves to its fifth */
+      waitTimers.push(setTimeout(function(){
+        s.classList.remove('active');
+        s.classList.add('done');
+        s.querySelector('.stage-dot').textContent = '✓';
+        fill.style.width = ((i + 1) / SEND_STAGES * 100) + '%';
+      }, elapsed));
+    });
+    /* all four done → the question is back → slide to screen 5 */
+    waitTimer = setTimeout(function(){ goTo(4); }, elapsed + 350);
+  }
+
+  /* --- flow buttons / arrows ---
+     The labelled screen buttons are direct jumps: each one goes
+     straight to its own screen, screens 3–8 included.
+     The sequential controls (上一屏 / 下一屏 below the device,
+     the keyboard arrows, and the in-screen swipe further down)
+     all share stepNav(): screens 1 (lock) and 2 (home) are a
+     LOOPING PAIR — stepping either way from either of them lands
+     on the other one (lock → home → lock → …), never in a line
+     onward to screen 3. Screen 3 is reached by its own labelled
+     button or by tapping home's shoot button, never by stepping
+     or swiping past home. Outside the pair, stepping is the
+     plain linear current ± 1 as before. */
+  function stepNav(dir){
+    if (current === 0 || current === 1) { goTo(current === 0 ? 1 : 0); return; }
+    goTo(current + dir);
+  }
+  flowBtns.forEach(function(b){
+    b.addEventListener('click', function(){ goTo(parseInt(b.getAttribute('data-goto'), 10)); });
+  });
+  document.getElementById('prevBtn').addEventListener('click', function(){ stepNav(-1); });
+  document.getElementById('nextBtn').addEventListener('click', function(){ stepNav(1); });
+
+  /* --- in-screen actions --- */
+  document.getElementById('toFinder').addEventListener('click', function(){ goTo(2); });
+  /* 第3屏冻结/确认（PRD v5.8）：点快门先冻结出拍摄结果，点勾才发送；冻结后点返回为重拍 */
+  var frozen = false;
+  var finderSection = document.querySelector('.screen.finder');
+  function setFrozen(v){
+    frozen = v;
+    if (finderSection) finderSection.classList.toggle('frozen', v);
+    var sh = document.getElementById('shutterBtn');
+    if (sh) sh.disabled = v;
+  }
+  document.getElementById('finderBack').addEventListener('click', function(){ if (frozen) { setFrozen(false); } else { goTo(1); } });
+  document.getElementById('shutterBtn').addEventListener('click', function(){ if (frozen) return; setFrozen(true); });
+  document.getElementById('confirmBtn').addEventListener('click', function(){ if (!frozen) return; setFrozen(false); goTo(3); });
+  /* --- screen 5 · A page question cycle ---
+     One question per page, in the order they were recognised.
+     The prototype demos 5 questions — exactly the daily card
+     count: opening all five spends the day's 5 cards, and the
+     next unopened attempt (or the flow's own path) lands on
+     screen 8 （领取）, so the whole loop 拍题 → 思路 → 用卡 →
+     结果 → 卡用完 → 领取 is walkable end to end. Each
+     question carries its idea, its process and its answer,
+     bound together: the 解题卡 button
+     on the A page spends one card and jumps to THIS question's
+     B page (screen 6, 结果) — a question whose card was never
+     spent has no way into its B page, and with no cards left
+     the button goes to the claim page instead. 判题规则
+     （2026-11-26 补）：拍题结果不强行判对错——NLP／判题那步先判
+     这道题有没有作答；有作答的才给对错，没作答的（空白题）不给
+     对错、只给思路。The verdict is not a separate judgement
+     step — for an answered question the model hands it back
+     with the result, and it is merged into the title (· 对 / · 错,
+     v115); a blank question has no verdict, only the
+     idea. The prototype demos answered questions only, so every
+     demo A page title carries · 对 / · 错. Paging is a true cycle on the A page only:
+     上一题 and 下一题 are always both shown, the first
+     question's 上一题 wraps to the last question and the last
+     question's 下一题 wraps back to the first. The B page has
+     no paging at all — it is a one-way door back to its own
+     A page (see the screen 6 block below).
+     思路 (idea) is this question's own 分步运算， never a list
+     of generic rules: no 「先算乘法、再算加减」套话， no
+     一二三 numbering — each step follows THIS calculation,
+     says what this step does and what it comes to, and stops
+     short of the final answer (the answer is what the card
+     unlocks). 结果 (process + answer) is the full calculation
+     as ONE equals chain, one equals sign per step, down to
+     the answer — e.g. 3 + 5 + 2 = 8 + 2 = 10, and
+     −3 + (−10 + 4) = −3 + (−6) = −9. In the data below the
+     chain is stored as stacked lines (process = the original
+     expression plus one 「= …」 line per step, answer = the
+     final 「= …」 line), which is the same chain broken at
+     each equals so the long ones fit the box: questions 4
+     and 5 are the harder ones — 乘法结合律 and 乘法分配律，
+     four equals each, five lines in total — and the B-page
+     box (flex:1, no bottom row) holds all five lines at the
+     chain's type size in both 16:9 and 4:3. */
+  var QUESTIONS = [
+    { correct:false,
+      idea:['5 × (−2) 先算出来，是 −10','−(−4) 变成 +4，式子成了 (−3) + (−10) + 4','(−3) 加 (−10) 是 −13，剩下的 −13 + 4 接着算'],
+      process:['(−3) + 5 × (−2) − (−4)','= (−3) + (−10) + 4','= −13 + 4'],
+      answer:'= −9' },
+    { correct:true,
+      idea:['前两个先加：3 + 5 是 8','式子成了 8 + 2，接着往下加'],
+      process:['3 + 5 + 2','= 8 + 2'],
+      answer:'= 10' },
+    { correct:false,
+      idea:['括号里先算：−10 + 4 是 −6','式子成了 −3 + (−6)，接着把这两个加起来'],
+      process:['−3 + (−10 + 4)','= −3 + (−6)'],
+      answer:'= −9' },
+    { correct:false,
+      idea:['25 和 4 先凑到一起：25 × 4 是 100','式子成了 100 × 9 − 50','100 × 9 是 900，剩下的 900 − 50 接着算'],
+      process:['25 × 9 × 4 − 50','= 25 × 4 × 9 − 50','= 100 × 9 − 50','= 900 − 50'],
+      answer:'= 850' },
+    { correct:true,
+      idea:['15 和 5 乘的都是 12，先把 12 提到括号外边','括号里 15 + 5 是 20，式子成了 12 × 20 − 40','12 × 20 是 240，剩下的 240 − 40 接着算'],
+      process:['12 × 15 + 12 × 5 − 40','= 12 × (15 + 5) − 40','= 12 × 20 − 40','= 240 − 40'],
+      answer:'= 200' }
+  ];
+  /* 网关下发：终端没有本地写死的题页。
+     点「上一题」「下一题」时，终端按目标题号向网关发请求，网关下发
+     该题的全部数据（思路、过程、答案，有作答的才带对错）和最新卡余额，终端只把
+     下发的数据渲染进 A / B 两张模板页，顶行随题号变
+     「共N题第M题 · 思路／结果」。requestQuestion(m)
+     就是这一次请求：按题号取网关下发的那道题，再驱动渲染。 */
+  function requestQuestion(m){ return QUESTIONS[m]; }
+  var qi = 0, qOpened = {};
+  var recognizeLine = document.getElementById('recognizeLine');
+  var ideaList = document.getElementById('ideaList');
+  var cardBtn = document.getElementById('cardBtn');
+  var qPrevBtn = document.getElementById('qPrevBtn');
+  var qNextBtn = document.getElementById('qNextBtn');
+  function renderQuestion(){
+    var q = requestQuestion(qi);   /* 向网关请求第 qi 题、下发数据驱动渲染 */
+    recognizeLine.textContent = '共' + QUESTIONS.length + '题第' + (qi + 1) + '题 · 思路' + (q.correct ? ' · 对' : ' · 错');
+    ideaList.innerHTML = '';
+    q.idea.forEach(function(step){
+      var li = document.createElement('li');
+      li.textContent = step;
+      ideaList.appendChild(li);
+    });
+    /* 防重扣（网关记录解锁状态，qOpened 记解锁状态）：本题已用卡
+       解锁过，按钮直接显示「已解锁」——再点不扣卡、直接进结果页 */
+    if (qOpened[qi]) {
+      cardBtn.textContent = '已解锁';
+    } else {
+      cardBtn.innerHTML = '解题卡 <span class="card-count num" data-card-balance>' + cardBalance + '</span>张';
+    }
+    cardBtn.classList.toggle('used', !!qOpened[qi]);
+    /* 翻题是真循环：上一题、下一题两个按钮每一页都同时显示，
+       不再按第几题隐藏任何一个；翻到哪题就向网关请求哪题的
+       数据再渲染（见 requestQuestion），顶行随题号跟着变 */
+  }
+  qPrevBtn.addEventListener('click', function(){
+    qi = (qi - 1 + QUESTIONS.length) % QUESTIONS.length;   /* 第1题点上一题 → 回到最后一题 */
+    renderQuestion(); renderResult();
+  });
+  qNextBtn.addEventListener('click', function(){
+    qi = (qi + 1) % QUESTIONS.length;                       /* 最后一题点下一题 → 回到第1题 */
+    renderQuestion(); renderResult();
+  });
+  /* A 页点「解题卡 N张」：本题还没打开过就扣一张（只扣 cardBalance
+     这一个变量），然后跳到本题自己的 B 页（第 6 屏）；余额为 0
+     时不扣也不跳，停在 A 页。已经打开过的题再点不重复扣卡，
+     直接进它自己的 B 页。 */
+  cardBtn.addEventListener('click', function(){
+    if (!qOpened[qi]) {
+      if (cardBalance <= 0) { goTo(7); return; }   /* 无卡不跳结果页，转第 8 屏「领取」 */
+      qOpened[qi] = true;
+      cardBalance -= 1;      /* 只扣这一个变量 */
+      renderCardBalance();   /* 第二屏今日剩余 + 第五屏「解题卡 N张」同一帧一起刷新 */
+      renderQuestion();
+    }
+    renderResult();
+    goTo(5);   /* 跳到本题的结果页 B */
+  });
+
+  /* --- screen 6 · B page （结果）---
+     Same layout set as the A page: top line 「共N题第N题 ·
+     结果」, the black box holds THIS question's process steps
+     and its answer. But B is a ONE-WAY DOOR, not a cycle page:
+     there is NO 上一题 / 下一题 on B — the result pages are
+     isolated from each other, you can never hop from one
+     question's result straight to another's. There is no
+     bottom row either: the single way back is the
+     curved-arrow round button at the TOP-RIGHT of the head
+     row, and it goes back to THIS question's own A page
+     (screen 5, same qi — the A page is already rendered for
+     this question, so nothing re-renders and no other
+     question is touched). To move to another question you go
+     back to A first and page there — A's 上一题 / 下一题
+     cycle is unchanged.
+     The little-house button at the top-left of the head row
+     (BOTH ratios, round button, no text) is a different exit:
+     it is the Home key — on A and B alike (and on 设置 / 领取
+     too) it goes straight back to the shoot page (screen 2).
+     Two levels of "back", never mixed: top-right curved
+     arrow = B → its own A; top-left house = Home → screen 2.
+     Like A, this B screen is ONE template reused for every
+     question — renderResult() re-renders it from the shared
+     variables (question count, qi, cardBalance), never one
+     page per question. */
+  var resultLine = document.getElementById('resultLine');
+  var processList = document.getElementById('processList');
+  var resultAnswer = document.getElementById('resultAnswer');
+  var rBackBtn = document.getElementById('rBackBtn');
+  var resultBackTop = document.getElementById('resultBackTop');
+  var ideaBackTop = document.getElementById('ideaBackTop');
+  function renderResult(){
+    var q = requestQuestion(qi);   /* 同一条网关请求：下发该题的过程与答案 */
+    resultLine.textContent = '共' + QUESTIONS.length + '题第' + (qi + 1) + '题 · 结果';
+    processList.innerHTML = '';
+    q.process.forEach(function(step){
+      var li = document.createElement('li');
+      li.textContent = step;
+      processList.appendChild(li);
+    });
+    resultAnswer.textContent = q.answer;
+  }
+  /* B 页右上角唯一的拐弯箭头「返回」：回本题自己的 A 页
+     （第 5 屏）。qi 不动——第几题的结果，就回第几题的思路；
+     A 页早已按这个 qi 渲染好，直接滑过去即可，不许跳到
+     别的题。 */
+  if (rBackBtn) rBackBtn.addEventListener('click', function(){ goTo(4); });
+  /* Home 键（最终定）：思路、结果、设置、领取四屏顶行左上角
+     的圆钮都是小房子图标的 Home 键——一按直接回第 2 屏拍题页，
+     16:9 和 4:3 都一样。它跟 B 页右上角的拐弯箭头「返回」是
+     两层退法：拐弯箭头只回本题的思路页，Home 才出到拍题页，
+     互不替代。 */
+  function backToShoot(){ goTo(1); }
+  [resultBackTop, ideaBackTop].forEach(function(btn){
+    if (btn) btn.addEventListener('click', backToShoot);
+  });
+  renderCardBalance();
+  renderQuestion();
+  renderResult();
+
+  /* --- drag / swipe on the device screen ---
+     Desktop-mouse fix (the 「拿鼠标往右走它就跳回去」 complaint):
+     the drag now runs under pointer capture, so moving the
+     mouse out of the device mid-drag no longer ends the drag
+     early and snaps the screen straight back — the pointer
+     keeps being tracked until it is actually released, the
+     same as a finger on touch. And the two wrap drags of the
+     lock/home pair no longer pull against resistance into
+     blank space: the partner screen is temporarily parked on
+     the side being dragged toward, so it slides IN from that
+     side following the pointer 1:1 — drag right on the lock
+     screen and home comes in from the left; drag left on home
+     and the lock screen comes in from the right. Releasing
+     past the threshold completes the wrap in the direction
+     already sliding; releasing short of it slides back, which
+     is the one case where 「跳回去」 is the intended behaviour. */
+  var startX = null, dx = 0;
+  var screenEls = track.children;
+  var previewEl = null, hiddenEl = null, wrapTimer = null, wrapAnimating = false, suppressClick = false;
+  function clearWrapPreview(){
+    if (previewEl) { previewEl.style.transform = ''; previewEl.style.zIndex = ''; previewEl = null; }
+    if (hiddenEl) { hiddenEl.style.visibility = ''; hiddenEl = null; }
+  }
+  function applyWrapPreview(){
+    var want = null, hide = null;
+    if (current === 0 && dx > 0) want = screenEls[1];       /* lock, dragging right → home waits on the left */
+    else if (current === 1 && dx < 0) { want = screenEls[0]; hide = screenEls[2]; }  /* home, dragging left → lock waits on the right */
+    if (want === previewEl && hide === hiddenEl) return;
+    clearWrapPreview();
+    if (want) {
+      previewEl = want;
+      previewEl.style.transform = current === 0 ? 'translateX(-200%)' : 'translateX(200%)';
+      /* home dragging left parks the lock screen at translateX(200%),
+         which is EXACTLY screen 3's slot in the track — the two land
+         on top of each other and screen 3, later in the DOM, paints
+         over the lock screen, so the drag first flashes screen 3's
+         shadow and only the release lands on screen 1 (the reported
+         2 → 3-shadow → 1 sequence, and why dragging right — whose
+         preview parks in the empty slot before screen 1, with no
+         screen underneath it — was always fine). So while this wrap
+         preview is up, screen 3 is hidden outright and the preview
+         is lifted above the track: screen 3 can neither show nor
+         be landed on at any point of a left drag on home. It is
+         restored by clearWrapPreview() only when the wrap settles
+         (after goTo/render in the same frame, so it never flashes
+         back in mid-gesture). */
+      previewEl.style.zIndex = '2';
+      if (hide) { hiddenEl = hide; hiddenEl.style.visibility = 'hidden'; }
+    }
+  }
+  viewport.addEventListener('pointerdown', function(e){
+    if (wrapAnimating) return;
+    if (wrapTimer) { clearTimeout(wrapTimer); wrapTimer = null; }
+    clearWrapPreview();
+    startX = e.clientX; dx = 0;
+    suppressClick = false;
+    try { viewport.setPointerCapture(e.pointerId); } catch (err) {}
+    track.classList.add('dragging');
+  });
+  viewport.addEventListener('pointermove', function(e){
+    if (startX === null || wrapAnimating) return;
+    dx = e.clientX - startX;
+    var w = track.clientWidth;
+    var base = -current * w;
+    applyWrapPreview();
+    var next;
+    if (previewEl) {
+      /* wrap drag: the partner follows the pointer 1:1, at
+         most one full screen width */
+      next = base + Math.max(-w, Math.min(w, dx));
+    } else if (current === 0 || current === 1) {
+      /* lock/home pair, natural direction (lock left, home
+         right): also clamp to one screen width — an over-long
+         mouse drag must not pull past the partner and expose
+         screen 3 (or blank space) behind it; the pair only
+         ever shows its own two screens */
+      next = base + Math.max(-w, Math.min(w, dx));
+    } else {
+      next = base + dx;
+      /* resist dragging past the ends */
+      if (next > 0) next = next * 0.3;
+      if (next < -(total - 1) * w) next = -(total - 1) * w + (next + (total - 1) * w) * 0.3;
+    }
+    track.style.transform = 'translateX(' + next + 'px)';
+  });
+  function endDrag(){
+    if (startX === null) return;
+    var w = track.clientWidth;
+    var threshold = viewport.clientWidth * 0.18;
+    var dragDx = dx, wasPreview = previewEl;
+    track.classList.remove('dragging');
+    /* a real drag must not also fire the click of whatever
+       button the pointer started on or ends on */
+    if (Math.abs(dragDx) > 8) suppressClick = true;
+    startX = null; dx = 0;
+    if (wasPreview) {
+      if (Math.abs(dragDx) > threshold) {
+        /* complete the wrap in the direction already sliding:
+           keep gliding to the wrapped position, then normalise
+           onto the partner's real slot with no visible jump */
+        var dest = current === 0 ? 1 : 0;
+        var target = -current * w + (dragDx > 0 ? w : -w);
+        wrapAnimating = true;
+        track.style.transform = 'translateX(' + target + 'px)';
+        wrapTimer = setTimeout(function(){
+          wrapTimer = null;
+          track.classList.add('dragging');
+          clearWrapPreview();
+          goTo(dest);
+          void track.offsetWidth;
+          track.classList.remove('dragging');
+          wrapAnimating = false;
+        }, 400);
+      } else {
+        /* not far enough: slide back the way it came, then
+           unpark the partner screen */
+        render();
+        wrapTimer = setTimeout(function(){ wrapTimer = null; clearWrapPreview(); }, 400);
+      }
+      return;
+    }
+    if (dragDx < -threshold) {
+      /* left swipe: lock screen (1) → home (2); on home (2) the
+         SAME left swipe wraps back to the lock screen (1) —
+         the pair turns in a circle, it is not a one-way line,
+         and screen 3 is never reached by swiping from home
+         (its entries stay the shoot button and its own
+         labelled button). Every other screen's left swipe
+         advances as before. */
+      if (current === 0 || current === 1) goTo(current === 0 ? 1 : 0, true);
+      else goTo(current + 1, true);
+    }
+    else if (dragDx > threshold) {
+      /* right swipe: the circle turns both ways — home (2) →
+         lock screen (1), and on the lock screen (1) a right
+         swipe wraps forward to home (2) instead of stopping
+         at the end of the track. Every other screen's right
+         swipe goes back one as before. */
+      if (current === 0 || current === 1) goTo(current === 0 ? 1 : 0, true);
+      else goTo(current - 1, true);
+    }
+    else render();
+  }
+  viewport.addEventListener('pointerup', endDrag);
+  viewport.addEventListener('pointercancel', endDrag);
+  viewport.addEventListener('pointerleave', endDrag);
+  /* swallow the click that follows a real drag, so swiping
+     across a button never also presses it */
+  viewport.addEventListener('click', function(e){
+    if (suppressClick) {
+      e.stopPropagation();
+      e.preventDefault();
+      suppressClick = false;
+    }
+  }, true);
+
+  /* ratio toggle : same design, two aspect ratios */
+  var ratio43Btn = document.getElementById('ratio43Btn');
+  var ratio169Btn = document.getElementById('ratio169Btn');
+  function setRatio(mode){
+    var is169 = mode === '169';
+    viewport.classList.toggle('ratio-169', is169);
+    viewport.classList.toggle('ratio-43', !is169);
+    var device = viewport.closest('.device');
+    if (device) device.classList.toggle('case-43', !is169);
+    ratio43Btn.classList.toggle('active', !is169);
+    ratio169Btn.classList.toggle('active', is169);
+    ratio43Btn.setAttribute('aria-pressed', String(!is169));
+    ratio169Btn.setAttribute('aria-pressed', String(is169));
+    render();
+  }
+  ratio43Btn.addEventListener('click', function(){ setRatio('43'); });
+  ratio169Btn.addEventListener('click', function(){ setRatio('169'); });
+
+  /* settings gears : entries to screen 7 (设置) — screen 1's
+     gear at its top right, and screen 2's gear at the top-right
+     corner of its top bar (the 「服务器已连接」 pill shifts left
+     to make room for it). Same gear, same destination, both
+     ratios. */
+  var settingsBtn = document.getElementById('settingsBtn');
+  var settingsBtn2 = document.getElementById('settingsBtn2');
+  [settingsBtn, settingsBtn2].forEach(function(btn){
+    if (!btn) return;
+    btn.addEventListener('pointerdown', function(e){ e.stopPropagation(); });
+    btn.addEventListener('click', function(e){ e.stopPropagation(); goTo(6); });
+  });
+  var settingsBack = document.getElementById('settingsBack');
+  if (settingsBack) settingsBack.addEventListener('click', function(){ goTo(1); });
+  var claimBack = document.getElementById('claimBack');
+  if (claimBack) claimBack.addEventListener('click', function(){ goTo(1); });
+  /* 第 8 屏右上角的拐弯箭头「回退」：跟第 6 屏右上角那个同款
+     同大（同用 .back-head 的 7.4cqw，16:9 与 4:3 一样）。领取页
+     是解题卡用光时从思路页（第 5 屏）转进来的，点它退回进来
+     之前的那一页——思路页当前题（qi 不动，思路页早已按这个
+     qi 渲染好），领完卡退回去接着看这一题。它跟左上角小房子
+     Home 键是两层退法：拐弯箭头回思路页，Home 才回拍题页。 */
+  var claimReturnBtn = document.getElementById('claimReturnBtn');
+  if (claimReturnBtn) claimReturnBtn.addEventListener('click', function(){ goTo(4); });
+
+  /* --- screen 7 · settings interactions (demo of the live data) ---
+     服务器连接框里只有一件事：竖排两个可选项——官方服务器、
+     自有服务器，写全名，互斥二选一，点哪行就选中哪行（黑底＋
+     实心点标当前选中的那个）；行上不带地址、不带任何配置信息，
+     也没有测试按钮（两套服务器配置都在手机上配，板子上只需
+     知道走官方还是自有）。两行下面没有「连接」按钮——选中
+     即默认保存，通不通走下边长框的连通测试验。配网入口还是网络连接框里网络状态下面的
+     「配置 Wi-Fi」：点了才启动 soft AP，并跳到那个强制整屏弹
+     出的 soft AP 专用页；专用页关掉，热点随之关闭，回到设置
+     页，设置页平时不显示任何 soft AP 字样。 */
+  /* 网络连接只显示状态（2026-11-27 浩爷定，取代 v5.14 的 SSID
+     显示规则）：SSID 不要了，信号强弱也不要了；设置页只留
+     「网络已连接／网络未连接」两种状态。SSID 只在配网流程里
+     出现（扫描列表），连上后不回写设置页。 */
+  var netStatusValue = document.getElementById('netStatusValue');
+  var netStatusLine = document.getElementById('netStatusLine');
+  var netConnected = true;   /* mock 默认已连接 */
+  function renderNetStatus(){
+    if (netStatusValue) netStatusValue.textContent = netConnected ? '网络已连接' : '网络未连接';
+  }
+  renderNetStatus();
+  /* 演示：点状态行切换两种状态（只看效果，真机由实际连通决定） */
+  if (netStatusLine) netStatusLine.addEventListener('click', function(){
+    netConnected = !netConnected;
+    renderNetStatus();
+  });
+  /* --- 连通测试真态（2026-11-26 补，v5.12 §3）：单一事实来源 ---
+     药丸只从 lastTest 读数，不许另写一套判断；连通测试只改
+     lastTest，不许直接改药丸。切服务器选择不立即改药丸（选只是
+     改配置，连通与否由下一次测试证明）。
+     板子显示选择 serverMode（只换显示，不存）；第 3 步测的是
+     拉取到的配置 pulled，不是显示选择（手册 P103 已定）：没拉取
+     到配置时第 3 步留「未测」、药丸不动（结论未定）。第 2 步
+     「互联网」在自有服务器模式（pulled.server === 'lan'）下不测，
+     标 .skip（不是通过）。 */
+  var serverMode = 'pub';   /* 板子显示选择：'pub' 官方 / 'lan' 自有，只换显示，不存 */
+  var pulled = {server:'pub', ip:'', fetched:true};  /* mock 默认：已拉取、官方 */
+  var lastTest = {conclusive:true, passed:true};     /* mock 初始：开机已连通 */
+  var NET = {wifi:true, internet:true, server:true}; /* mock 默认全通；失败分支走演示路径触发，不写死全通 */
+  var srvPill = document.getElementById('srvPill');
+  function renderSrvPill(){
+    if (!srvPill) return;
+    var txt = srvPill.querySelector('.srv-txt');
+    if (txt) txt.textContent = lastTest.passed ? '服务器已连接' : '未连接';
+    srvPill.classList.toggle('off', !lastTest.passed);
+  }
+  var srvOpts = Array.prototype.slice.call(document.querySelectorAll('.srv-opt'));
+  function selectSrv(row){
+    /* 只换显示、不存配置：serverMode 记下显示选择，第 3 步测 pulled，不测它 */
+    serverMode = row.getAttribute('data-server');
+    srvOpts.forEach(function(b){
+      var on = b === row;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+  }
+  srvOpts.forEach(function(row){
+    row.addEventListener('pointerdown', function(e){ e.stopPropagation(); });
+    row.addEventListener('click', function(){ selectSrv(row); });
+    row.addEventListener('keydown', function(e){
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectSrv(row); }
+    });
+  });
+  /* 连通测试真态（2026-11-26 补，v5.12 §3）：跟第 4 屏发送中同一个
+     做法——三个点排成一条链，步与步之间一个箭头，点链右边那个黑底
+     「连通测试」按钮（按钮本身就叫连通测试，没有单独的标题、也没有
+     单独的「测试」长条）后一步一步往下走：
+       1 WiFi：Wi-Fi 链路通不通。不通「第 1 步不通：未连上 Wi-Fi」。
+       2 互联网：能不能上互联网。自有服务器模式（pulled.server
+         === 'lan'）不测 → 标 .skip（点里写「—」，不是通过），结果行注明。
+         不通「第 2 步不通：连不上互联网」。
+       3 服务器：能不能连上当前服务器——测拉取到的配置 pulled，
+         不是显示选择。没拉取到（pulled.fetched 为假）时该步留「未测」
+         （数字灰字不动）、结果行「第 3 步未测：未拉取到服务器配置」、
+         药丸不动；拉取到了再测 pulled.server（官方 → solve.mhq-ai.xyz；
+         自有 → pulled.ip，空则「第 3 步不通：未填服务器 IP」）。
+         不通「第 3 步不通：连不上服务器」。
+     框里只有这一条链（上下排法：名字写在数字下边、横排带箭头），
+     三步和箭头都收紧、字小一号，给右边留出按钮位，16:9 与 4:3
+     同一条链、同一个按钮位置。
+     一步走通、下一步才点亮：走通的那一步数字变成勾、整个点变绿，
+     它后边的箭头也变成绿勾；哪一步不通，那一步的点里打 ✕ 变红、
+     链就停在哪一步（后边的步和箭头都不再动），链与按钮中间的结果
+     字写明停在哪；全通写「全部连通」，自有模式全通写
+     「全部连通（第 2 步跳过）」。跑完按结果改按钮文案：通过 →
+     按钮仍写「连通测试」；不通或未测 → 按钮改写「重新测试」
+     （点它重跑，重跑开始时文案回「连通测试」）。跑动期间忽略
+     重复点击。每一步的成败由 NET / pulled 的真实结果决定（mock
+     默认全通；失败分支走演示路径触发：把 pulled.fetched 改 false
+     即可演示未测，把 pulled 改 {server:'lan', ip:'', fetched:true}
+     即可演示第 2 步跳过＋第 3 步「未填服务器 IP」）。 */
+  var chainGroups = [
+    Array.prototype.slice.call(document.querySelectorAll('#chainTest .chain-step'))
+  ];
+  var chainArrows = Array.prototype.slice.call(document.querySelectorAll('#chainTest .chain-arrow'));
+  var chainCount = chainGroups[0].length;
+  var chainResult = document.getElementById('chainResult');
+  var chainTimers = [], chainRunning = false;
+  var CHAIN_DURATIONS = [600, 800, 1000];  /* 越往后越久：WiFi 最快、到服务器最慢 */
+  function eachChainStep(fn){
+    chainGroups.forEach(function(steps){
+      steps.forEach(function(s, i){ fn(s, i); });
+    });
+  }
+  function resetChain(){
+    chainTimers.forEach(function(t){ clearTimeout(t); });
+    chainTimers = [];
+    eachChainStep(function(s, i){
+      s.classList.remove('active', 'done', 'fail', 'skip');
+      s.querySelector('.chain-dot').textContent = i + 1;
+    });
+    chainArrows.forEach(function(a){
+      a.classList.remove('done');
+      a.textContent = '→';
+    });
+  }
+  var chainSteps = chainGroups[0];
+  /* 每步收尾只做一件事：改步的状态，不碰药丸；药丸只由 finishChain
+     经 lastTest 改（单一事实来源）。passed 为 null 时结论未定
+     （第 3 步未测），lastTest 与药丸都不动。 */
+  function markChainDone(i){
+    var s = chainSteps[i];
+    s.classList.remove('active');
+    s.classList.add('done');
+    s.querySelector('.chain-dot').textContent = '✓';
+    /* 这一步走通了，它后边的箭头也打勾变绿 */
+    if (chainArrows[i]) {
+      chainArrows[i].classList.add('done');
+      chainArrows[i].textContent = '✓';
+    }
+  }
+  function markChainFail(i){
+    var s = chainSteps[i];
+    s.classList.remove('active');
+    s.classList.add('fail');
+    s.querySelector('.chain-dot').textContent = '✕';
+  }
+  function markChainSkip(i){
+    var s = chainSteps[i];
+    s.classList.remove('active');
+    s.classList.add('skip');
+    s.querySelector('.chain-dot').textContent = '—';
+  }
+  function finishChain(resultText, passed){
+    chainRunning = false;
+    if (chainResult) chainResult.textContent = resultText;
+    if (testChain) testChain.textContent = passed === true ? '连通测试' : '重新测试';
+    if (passed !== null && passed !== undefined) {
+      lastTest = {conclusive:true, passed:passed};
+      renderSrvPill();
+    }
+  }
+  function runChainTest(){
+    if (chainRunning || !chainCount) return;
+    chainRunning = true;
+    resetChain();
+    if (testChain) testChain.textContent = '连通测试';  /* 重跑开始时文案回「连通测试」 */
+    if (chainResult) chainResult.textContent = '测试中…';
+    /* 第 1 步 WiFi */
+    chainSteps[0].classList.add('active');
+    chainTimers.push(setTimeout(function(){
+      if (!NET.wifi) {
+        markChainFail(0);
+        finishChain('第 1 步不通：未连上 Wi-Fi', false);
+        return;
+      }
+      markChainDone(0);
+      /* 第 2 步 互联网：自有服务器模式不测 → 跳过（不是通过） */
+      var skipStep2 = pulled.server === 'lan';
+      chainSteps[1].classList.add('active');
+      chainTimers.push(setTimeout(function(){
+        if (skipStep2) {
+          markChainSkip(1);
+        } else if (!NET.internet) {
+          markChainFail(1);
+          finishChain('第 2 步不通：连不上互联网', false);
+          return;
+        } else {
+          markChainDone(1);
+        }
+        /* 第 3 步 服务器：测拉取到的配置 pulled，不是显示选择 */
+        chainSteps[2].classList.add('active');
+        chainTimers.push(setTimeout(function(){
+          if (!pulled.fetched) {
+            chainSteps[2].classList.remove('active');  /* 留「未测」：数字灰字不动 */
+            finishChain('第 3 步未测：未拉取到服务器配置', null);
+            return;
+          }
+          if (pulled.server === 'lan' && !pulled.ip) {
+            markChainFail(2);
+            finishChain('第 3 步不通：未填服务器 IP', false);
+            return;
+          }
+          if (!NET.server) {
+            markChainFail(2);
+            finishChain('第 3 步不通：连不上服务器', false);
+            return;
+          }
+          markChainDone(2);
+          finishChain(skipStep2 ? '全部连通（第 2 步跳过）' : '全部连通', true);
+        }, CHAIN_DURATIONS[2]));
+      }, CHAIN_DURATIONS[1]));
+    }, CHAIN_DURATIONS[0]));
+  }
+  var testChain = document.getElementById('testChain');
+  if (testChain) testChain.addEventListener('click', runChainTest);
+  renderSrvPill();   /* 开机药丸与 lastTest 初始值一致：服务器已连接 */
+  var configWifiBtn = document.getElementById('configWifiBtn');
+  var softApPage = document.getElementById('softApPage');
+  var softApClose = document.getElementById('softApClose');
+  if (configWifiBtn && softApPage) configWifiBtn.addEventListener('click', function(){
+    softApPage.hidden = false;   /* 启动 soft AP → 专用页强制整屏弹出 */
+  });
+  if (softApClose && softApPage) softApClose.addEventListener('click', function(){
+    softApPage.hidden = true;    /* 关掉专用页 = 关掉 soft AP，回到设置 */
+  });
+  /* 配网页不在板子里（2026-11-27 浩爷定）：手机连上 Soft AP 后在手机浏览器里
+     打开配网页选 Wi-Fi、输密码（DSH board-ap-config）；板子屏上只有连接热点页。 */
+  /* 设备二维码：点设备ID后边的「显示设备二维码」才整屏弹出
+     二维码页——整页只留放大后的二维码和「关闭」，不带标题、
+     不重复显示设备ID数字；点「关闭」收起弹页、回到设置页。
+     码已按规则生成并写死在页里（载荷为 16 位设备ID：第1位
+     类型码 1＝嵌入式＋后 15 位设备号），弹页只管显示，不再临时拼码。 */
+  var showDeviceQr = document.getElementById('showDeviceQr');
+  var deviceQrPage = document.getElementById('deviceQrPage');
+  var deviceQrClose = document.getElementById('deviceQrClose');
+  if (showDeviceQr && deviceQrPage) showDeviceQr.addEventListener('click', function(){
+    deviceQrPage.hidden = false;   /* 整屏弹出设备二维码 */
+  });
+  if (deviceQrClose && deviceQrPage) deviceQrClose.addEventListener('click', function(){
+    deviceQrPage.hidden = true;    /* 关闭弹页，回到设置 */
+  });
+
+  /* --- screen 8 · claim （领取） interactions ---
+     自己来预支：每次 1 张，上限按家长在 App 设的倍率算（
+     上限 5 张＝每日 5 张 × 1 倍），每领一张改同一个 cardBalance
+     变量并留一条计数；到上限就停、余额不许成负数。领完回的
+     结果句就是定稿那句。向家长申请：异步发送，发完只显示
+     “发送成功”，申请不可撤回，没有“撤回申请”按钮
+     （2026-11-28 浩爷定）。 */
+  var advanceCount = 0, ADVANCE_LIMIT = 5, askPending = false;
+  var advanceCountEl = document.getElementById('advanceCount');
+  var claimFeedback = document.getElementById('claimFeedback');
+  var claimAdvance = document.getElementById('claimAdvance');
+  if (claimAdvance) claimAdvance.addEventListener('click', function(){
+    if (advanceCount >= ADVANCE_LIMIT) { claimFeedback.textContent = '今日预支已到上限。'; return; }
+    advanceCount += 1;
+    cardBalance += 1;
+    if (advanceCountEl) advanceCountEl.textContent = advanceCount;
+    renderCardBalance(); renderQuestion();
+    claimFeedback.textContent = '预支成功';
+  });
+  var claimAsk = document.getElementById('claimAsk');
+  if (claimAsk) claimAsk.addEventListener('click', function(){
+    if (askPending) return;
+    askPending = true;
+    claimFeedback.textContent = '发送成功';
+  });
+
+  /* lock screen (screen 1): a tap does NOT unlock — only a
+     swipe (the drag handler above) moves between the lock
+     screen and home, and the two screens swipe in a circle:
+     either direction, from either screen, lands on the other. */
+
+  /* keyboard arrows for desktop review : the same stepNav as
+     the on-page arrows, so screens 1–2 loop here too */
+  document.addEventListener('keydown', function(e){
+    if (e.key === 'ArrowRight') stepNav(1);
+    if (e.key === 'ArrowLeft') stepNav(-1);
+  });
+
+  /* --- live clock --- */
+  var week = ['星期日','星期一','星期二','星期三','星期四','星期五','星期六'];
+  function pad(n){ return (n < 10 ? '0' : '') + n; }
+  function tick(){
+    var now = new Date();
+    var hm = pad(now.getHours()) + ':' + pad(now.getMinutes());
+    document.getElementById('clockTime').textContent = hm;
+    var mdEl = document.getElementById('clockMonthDay');
+    if (mdEl) mdEl.textContent = (now.getMonth() + 1) + '月' + now.getDate() + '日';
+    var wkEl = document.getElementById('clockWeek');
+    if (wkEl) wkEl.textContent = week[now.getDay()];
+    ['miniClock4'].forEach(function(id){
+      var el = document.getElementById(id); if (el) el.textContent = hm;
+    });
+  }
+  tick(); setInterval(tick, 1000);
+
+  render();
+})();
+</script>
+
+<script>
+/* v114/v156 新增：首屏锁屏数据模拟服务端下发（GET /lockscreen）。
+   真机走服务端接口；原型里用本地模拟演示同一条数据流：
+   时间/日期由 tick() 实时走；温度、天气状况与 MEMO 由本段模拟下发。
+   MEMO 规则：只存一条，来新的推掉旧的；取不到/断网显示上次那条，无则留空。
+   温度取不到显示 ---°C，不编数字。天气状况取不到留空。锁屏数据最多每 30 分钟刷新一次。 */
+(function(){
+  var MEMO_POOL = ['别失望，好事还在后头','不必为你无法控制的事情而担心','不要忘记微笑','阳光总会照进来','你失去的某天会以不同的方式归还于你','你已经很优秀了','坚持不懈的努力','换个心情，一切都会不同'];
+  var cachedMemo = null;      /* 只存一条 */
+  var lastFetch = 0;          /* 上次拉取时间戳（30 分钟节流） */
+  var THROTTLE = 30 * 60 * 1000;
+  function fetchLockscreen(cb){
+    /* 模拟 GET /lockscreen?device_id=... → {city, temperature, condition, memo} */
+    setTimeout(function(){
+      cb({ city: '北京', temperature: '2°C', condition: '晴转多云',
+           memo: MEMO_POOL[Math.floor(Math.random() * MEMO_POOL.length)] });
+    }, 300);
+  }
+  function applyData(d){
+    var t = document.querySelector('.clock-sub .temp');
+    if (t && d.temperature) t.textContent = d.temperature;
+    var c = document.querySelector('.clock-sub .cond');
+    if (c && d.condition) c.textContent = d.condition;
+    var m = document.querySelector('.clock-sub .memo-text');
+    if (m && d.memo){ m.textContent = d.memo; cachedMemo = d.memo; }  /* 来新的推掉旧的 */
+  }
+  window.__lockRefresh = function(){
+    var now = Date.now();
+    if (now - lastFetch < THROTTLE) return;   /* 30 分钟内不换 */
+    lastFetch = now;
+    fetchLockscreen(applyData);
+  };
+  /* 开机/联网拉一次 */
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', window.__lockRefresh);
+  else window.__lockRefresh();
+})();
+</script>
+</body>
+</html>
