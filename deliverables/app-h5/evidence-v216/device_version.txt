@@ -1,0 +1,6 @@
+﻿
+    versionCode=8 minSdk=24 targetSdk=34
+    versionName=2.1.6
+    lastUpdateTime=2026-11-29 22:40:32
+
+

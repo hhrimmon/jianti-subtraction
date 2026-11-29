@@ -169,13 +169,14 @@
   .test-data-banner[hidden]{display:none;}
   .idea-row{margin-top:1.4222dvh;margin-bottom:1.7778dvh;padding:1.7778dvh 5.3333dvh;display:flex;flex-direction:row;align-items:stretch;gap:5.3333dvh;flex:1;min-height:0;}
   .idea-main{flex:1;min-width:0;display:flex;flex-direction:column;}
-  .verdict-line{font-size:8.1778dvh;font-weight:800;line-height:1.35;}
+  /* v5.23/1624：思路/结果文字区最多 8 行，超了截断（8 × 7.4667dvh × 1.5） */
+  .idea-main{max-height:89.6dvh;overflow:hidden;}
   .idea-main ol{margin:1.7778dvh 0 0;padding-left:0;font-size:6.0444dvh;line-height:1.45;font-weight:600;list-style:none;}
   .idea-steps li{position:relative;padding-left:7.8222dvh;margin-bottom:1.7778dvh;}
   .idea-steps li::before{content:"→";position:absolute;left:0;top:0;font-weight:800;}
   .idea-main ol.process-chain{font-size:7.4667dvh;line-height:1.5;margin-top:1.0667dvh;}
-  .process-chain li{white-space:nowrap;font-weight:700;}
-  .q-answer{margin-top:0;font-size:7.4667dvh;font-weight:800;line-height:1.5;}
+  .process-chain li{white-space:pre-wrap;word-break:break-word;font-weight:700;}
+  .q-answer{margin-top:0;font-size:7.4667dvh;font-weight:800;line-height:1.5;white-space:pre-wrap;word-break:break-word;}
   .q-nav{margin-top:auto;display:flex;justify-content:space-between;gap:3.5556dvh;padding:1.4222dvh 0 0.7111dvh;}
   .q-nav button{border-radius:4.2667dvh;font-size:6.0444dvh;font-weight:800;padding:0 2.8444dvh;height:11.0222dvh;min-height:0;}
   .q-nav .btn-ghost{background:var(--panel);border:0.8dvh solid var(--ink);color:var(--ink);}
@@ -957,7 +958,6 @@
           <div class="test-data-banner" id="testDataBanner" hidden>测试模拟数据，非真实判题结果</div>
           <div class="box idea-row">
             <div class="idea-main">
-              <div class="verdict-line" id="verdictLine">这个题做错了</div>
               <ol class="idea-steps" id="ideaList"></ol>
             </div>
           </div>
@@ -12968,6 +12968,8 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         process:Array.isArray(process) ? process : [],
         answer:item && item.unlocked && item.answer != null ? item.answer : null,
         unlocked:!!(item && item.unlocked),
+        /* v5.23/1624：服务端说没答案（has_answer/answer_available=false）时，不许点解题卡、不扣卡 */
+        hasAnswer:!(item && (item.has_answer === false || item.answer_available === false || item.can_answer === false)),
         mockResult:!!(item && item.mockResult)
       };
     });
@@ -12979,7 +12981,6 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
   }
   var qi = 0, qOpened = {};
   var recognizeLine = document.getElementById('recognizeLine');
-  var verdictLine = document.getElementById('verdictLine');
   var ideaList = document.getElementById('ideaList');
   var cardBtn = document.getElementById('cardBtn');
   var testDataBanner = document.getElementById('testDataBanner');
@@ -12987,12 +12988,9 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     var q = QUESTIONS[qi];
     if (!q) return;
     var index = (q.question_index != null ? parseInt(q.question_index, 10) + 1 : qi + 1);
-    recognizeLine.textContent = '共' + QUESTIONS.length + '题第' + index + '题 · 思路';
-    if (q.answerStatus === 'unanswered') {
-      verdictLine.textContent = '无对错 · 只给思路';
-    } else {
-      verdictLine.textContent = q.correct ? '这个题做对了' : '这个题做错了';
-    }
+    /* v5.23/1624：去掉「无对错·只给思路」整行；有对错就并进标题行，写「对/错」，不占行 */
+    recognizeLine.textContent = '共' + QUESTIONS.length + '题第' + index + '题 · 思路'
+      + (q.answerStatus === 'unanswered' ? '' : (q.correct ? ' · 对' : ' · 错'));
     if (testDataBanner) testDataBanner.hidden = !q.mockResult;
     ideaList.innerHTML = '';
     q.thinking.forEach(function(step){
@@ -13002,8 +13000,13 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     });
     if (qOpened[qi] || q.unlocked) {
       cardBtn.textContent = '已解锁';
+      cardBtn.disabled = false;
+    } else if (!q.hasAnswer) {
+      cardBtn.textContent = '无答案';
+      cardBtn.disabled = true;
     } else {
       cardBtn.innerHTML = '解题卡 <span class="num">' + (cardBalance == null ? '---' : cardBalance) + '</span>张';
+      cardBtn.disabled = false;
     }
     cardBtn.classList.toggle('used', !!(qOpened[qi] || q.unlocked));
   }
@@ -13037,6 +13040,8 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
   cardBtn.addEventListener('click', function(){
     var q = QUESTIONS[qi];
     if (!q) { showCaptureFeedback('请先拍题'); return; }
+    /* 1624：没答案的题不许点解题卡、不扣卡 */
+    if (!q.hasAnswer && !q.unlocked && !qOpened[qi]) { showCaptureFeedback('这道题没有答案，请重拍完整题目再试。'); return; }
     cardBtn.disabled = true;
     api.cardsCheck(q.question_id, activeJob && activeJob.terminalId || normalizeTerminalId(deviceId)).then(function(check){
       if (check && check.balance != null) {
