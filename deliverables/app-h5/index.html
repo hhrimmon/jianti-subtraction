@@ -477,6 +477,12 @@
   .fam-confirm-card{width:128dvh;max-width:100%;padding:4.6222dvh 6.0444dvh;display:flex;flex-direction:column;gap:2.8444dvh;text-align:center;}
   .fam-confirm-title{font-size:6.5778dvh;font-weight:800;line-height:1.25;}
   .fam-confirm-text{font-size:5.5111dvh;font-weight:600;color:var(--ink-2);line-height:1.5;}
+  /* v5.20/1618 错误弹窗：标题=短文案，内容=错误号，只有一个居中「关闭」且不满宽 */
+  #errDialog{color:var(--ink);}
+  #errDialog .row-actions{justify-content:center;}
+  #errDialog .row-actions button{flex:0 0 auto;min-width:36dvh;padding:0 8dvh;}
+  #errDialog .err-code{font-size:7.1111dvh;font-weight:800;color:var(--ink);letter-spacing:.02em;}
+  #errDialog .err-code[hidden]{display:none;}
   .s14 .form-feedback{flex:none;}
   /* 第14屏 改密码弹窗：与删除／转让确认同一套遮罩与卡片（.fam-confirm），卡片内改成表单排法；按钮走卡片自带的 .row-actions（取消／确认），与全屏其他弹窗同一规格 */
   .pwd-dialog-card{text-align:left;width:138.667dvh;}
@@ -1719,7 +1725,7 @@
   <div class="fam-confirm" id="errDialog" hidden role="dialog" aria-modal="true" aria-labelledby="errDialogTitle">
     <div class="box fam-confirm-card">
       <div class="fam-confirm-title" id="errDialogTitle">提示</div>
-      <div class="fam-confirm-text" id="errDialogText"></div>
+      <div class="fam-confirm-text err-code" id="errDialogText" hidden></div>
       <div class="row-actions"><button type="button" id="errDialogClose">关闭</button></div>
     </div>
   </div>
@@ -11894,25 +11900,64 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     err.status = status;
     return err;
   }
-  /* v5.19/1599：按错误码对照表v1.1统一——短文案＋错误号，超时/无法连接/服务器无响应各自分开 */
+  /* v5.20/1618：按错误码对照表v1.2——弹窗标题=短文案、内容=错误号；403 手机侧用「无权限」 */
+  var ERR_TITLE = {
+    '400':'没收到图片',
+    '401':'登录过期，请重新登录',
+    '403':'无权限',
+    '413':'图片太大，请重拍',
+    '415':'图片格式不对',
+    '422':'没拍到题目',
+    '422R':'识别失败，请重拍',
+    '429':'操作太快，请稍等',
+    '499':'已取消',
+    '500':'判题异常，请重试',
+    '500R':'服务端重启，请重试',
+    '502':'模型返回异常',
+    '502H':'模型服务出错',
+    '503':'模型服务未通',
+    '504':'模型超时，请重试',
+    '50401':'判题超时，请重试',
+    '-1':'无法连接服务器',
+    '-2':'服务器无响应'
+  };
+  function errInfo(err){
+    err = err || {};
+    var http = err.httpStatus || err.status || 0;
+    var code = err.code;
+    var num = err.code_num != null ? String(err.code_num) : (err.error_code_num != null ? String(err.error_code_num) : '');
+    var reason = String(err.failure_reason || err.failureReason || '');
+    if (err.noNet) return { title:ERR_TITLE['-1'], code:'-1' };
+    if (err.timeout) return { title:ERR_TITLE['-2'], code:'-2' };
+    if (code === 50401) return { title:ERR_TITLE['50401'], code:'50401' };
+    if (reason === 'no_question') return { title:ERR_TITLE['422'], code:'422' };
+    if (reason === 'recognition_failed') return { title:ERR_TITLE['422R'], code:'422' };
+    if (reason === 'model_bad_response') return { title:ERR_TITLE['502'], code:'502' };
+    if (reason === 'model_http_error') return { title:ERR_TITLE['502H'], code:'502' };
+    if (reason === 'model_unavailable') return { title:ERR_TITLE['503'], code:'503' };
+    if (reason === 'model_timeout') return { title:ERR_TITLE['504'], code:'504' };
+    if (reason === 'cancelled' || reason === 'canceled') return { title:ERR_TITLE['499'], code:'499' };
+    if (reason === 'server_restart' || reason === 'process_interrupted') return { title:ERR_TITLE['500R'], code:'500' };
+    if (num && ERR_TITLE[num]) return { title:ERR_TITLE[num], code:num };
+    if (http === 400) return { title:ERR_TITLE['400'], code:'400' };
+    if (http === 401 || code === 40101) return { title:ERR_TITLE['401'], code:'401' };
+    if (http === 403) return { title:ERR_TITLE['403'], code:'403' };
+    if (http === 413 || code === 41301) return { title:ERR_TITLE['413'], code:'413' };
+    if (http === 415) return { title:ERR_TITLE['415'], code:'415' };
+    if (http === 422) return { title:ERR_TITLE['422'], code:'422' };
+    if (http === 429 || code === 42901) return { title:ERR_TITLE['429'], code:'429' };
+    if (http === 502) return { title:ERR_TITLE['502'], code:'502' };
+    if (http === 503) return { title:ERR_TITLE['503'], code:'503' };
+    if (http === 504) return { title:ERR_TITLE['504'], code:'504' };
+    if (http === 500) return { title:ERR_TITLE['500'], code:'500' };
+    if (http >= 500) return { title:ERR_TITLE['500'], code:String(http) };
+    var msg = err.message || '';
+    return { title: msg || '请求失败，请重试', code: code != null ? String(code) : '' };
+  }
+  /* 表单/行内提示仍用一行短句：短文案（错误号） */
   function friendlyError(err){
-    var http = (err && (err.httpStatus || err.status)) || 0;
-    var code = err && err.code;
-    if (code === 50401) return '50401 判题超时请重试';
-    if (err && err.noNet) return '-1 无法连接服务器';
-    if (err && err.timeout) return '-2 服务器无响应';
-    if (http === 401 || code === 40101) return '401 登录过期请重新登录';
-    if (http === 403) return '403 设备未授权';
-    if (http === 413 || code === 41301) return '413 图片太大请重拍';
-    if (http === 415) return '415 图片格式不对';
-    if (http === 422) return '422 没拍到题目';
-    if (http === 429 || code === 42901) return '429 操作太快请稍等';
-    if (http === 502) return '502 模型返回异常';
-    if (http === 503) return '503 模型服务未通';
-    if (http === 504) return '504 模型超时请重试';
-    if (http >= 500) return http + ' 服务器无响应';
-    var msg = (err && err.message) || '';
-    return msg || '请求失败，请重试';
+    var info = errInfo(err);
+    return info.title + (info.code ? '（' + info.code + '）' : '');
   }
   function request(method, path, opts){
     opts = opts || {};
@@ -11997,7 +12042,8 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       extraHeaders:{'Content-Type':'image/jpeg'} });
   };
   api.solveStatus = function(jobId, terminalId){
-    return request('GET', '/solve/' + encodeURIComponent(jobId), { terminal:true, terminalId:terminalId });
+    /* v5.22：轮询单次给 20 秒——服务端模型段偶尔慢响应，不能 8 秒就判死，120 秒窗口要能等到 done */
+    return request('GET', '/solve/' + encodeURIComponent(jobId), { terminal:true, terminalId:terminalId, timeoutMs:20000 });
   };
   /* A12 取消：离开处理页时撤掉未决任务，服务端不再继续判 */
   api.solveCancel = function(jobId, terminalId){
@@ -12468,6 +12514,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     var jobId = activeJob.jobId;
     var terminalId = activeJob.terminalId;
     var polled = 0;
+    var pollTimeouts = 0;
     var baseDelay = SEND_DURATIONS.reduce(function(a,b){ return a + b; }, 0) + 350;
     var stageShown = 0;   // 本地动画已点亮到第几步（1..5），只增不减
     function paintStage(index){
@@ -12513,10 +12560,11 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         /* 异步返回时 job 可能已切走，必须按当前 jobId 丢弃旧轮询，不能显示上一题答案 */
         if (!activeJob || activeJob.jobId !== jobId || current !== 3) return;
         var status = data && data.status;
+        pollTimeouts = 0; /* 收到任意响应即清零「连续无响应」计数 */
         if (data && data.job_id && data.job_id !== jobId) return;
         if (status === 'done') {
           var items = (data && data.questions) || [];
-          if (!items.length) { toShooter('422 没拍到题目'); return; }
+          if (!items.length) { toShooter({ title:ERR_TITLE['422'], code:'422' }); return; }
           /* 测试模式 mock 答案不是照片里的题，必须显式标注，不能冒充真实判题 */
           var mockResult = !!(data && (data.test_mode || data.mock || data.result_source === 'mock')) || !!serverTestMode;
           items = items.map(function(item){
@@ -12545,19 +12593,33 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
           return;
         }
         if (status === 'failed') {
+          /* 1618/表v1.2：失败原因按表映射——无可判题/识别失败/模型未通/模型超时/模型HTTP错/坏响应/服务端重启 */
           var reason = data && data.failure_reason;
-          if (reason === 'no_question') toShooter('422 没拍到题目');
-          else if (reason === 'recognition_failed') toShooter('422 没拍到题目');
-          else toShooter('503 模型服务未通');
+          var jobErr = (data && data.error) || {};
+          toShooter(errInfo({
+            failure_reason: reason || jobErr.code,
+            code_num: jobErr.code_num != null ? jobErr.code_num : jobErr.error_code_num,
+            message: jobErr.message
+          }));
           return;
         }
         polled += 1;
         /* 1594/浩爷定：轮询超时 60 秒改 120 秒，1 秒一次，超时码 50401；model 段 81 秒那种要能等到 done */
-        if (polled >= 120) { toShooter('50401 判题超时请重试'); return; }
+        if (polled >= 120) { toShooter({ title:ERR_TITLE['50401'], code:'50401' }); return; }
         waitTimer = setTimeout(poll, 1000 + (polled === 1 ? baseDelay : 0));
       }).catch(function(err){
-        if (err && err.code === 404) toShooter('404 任务已过期，请重拍');
-        else toShooter(friendlyError(err));
+        if (err && err.code === 404) { toShooter({ title:'任务已过期，请重拍', code:'404' }); return; }
+        /* v5.22：单次轮询超时不算判题失败——继续轮询，连续 3 次无响应才报「服务器无响应」 */
+        if (err && err.timeout) {
+          pollTimeouts += 1;
+          if (pollTimeouts < 3) {
+            polled += 1;
+            if (polled >= 120) { toShooter({ title:ERR_TITLE['50401'], code:'50401' }); return; }
+            waitTimer = setTimeout(poll, 1000);
+            return;
+          }
+        }
+        toShooter(errInfo(err));
       });
     }
     paintStage(0);
@@ -12575,12 +12637,18 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       window.alert(message);
     }
   }
-  /* v5.19/1595：统一错误弹窗——短文案带错误号，只有一个「关闭」按钮，关掉即回可操作状态，不卡死 */
+  /* v5.20/1618：统一错误弹窗——标题=短文案，内容=错误号，只有一个居中「关闭」，关掉即回可操作状态，不卡死 */
   var errDialog = document.getElementById('errDialog');
+  var errDialogTitle = document.getElementById('errDialogTitle');
   var errDialogText = document.getElementById('errDialogText');
-  function showErrorDialog(message){
-    if (!errDialog || !errDialogText) { showCaptureFeedback(message); return; }
-    errDialogText.textContent = message || '';
+  function showErrorDialog(info){
+    var title = '', code = '';
+    if (info && typeof info === 'object') { title = info.title || ''; code = info.code != null ? String(info.code) : ''; }
+    else { title = String(info || ''); }
+    if (!errDialog || !errDialogText) { showCaptureFeedback(title + (code ? '（' + code + '）' : '')); return; }
+    if (errDialogTitle) errDialogTitle.textContent = title || '提示';
+    errDialogText.textContent = code;
+    errDialogText.hidden = !code;
     errDialog.hidden = false;
   }
   (function(){
@@ -12763,15 +12831,15 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     goTo(3);
     api.solve(blob, normalizeTerminalId(deviceId), key).then(function(data){
       var jobId = data && (data.job_id || data.jobId);
-      if (!jobId) { toShooterFromSolve('503 模型服务未通'); return; }
+      if (!jobId) { toShooterFromSolve({ title:ERR_TITLE['503'], code:'503' }); return; }
       tooLargeCount = 0;
       activeJob = { jobId:jobId, terminalId:normalizeTerminalId(deviceId), questions:[], key:currentQuestionKey };
       if (data.terminal_id || data.terminalId) activeJob.terminalId = normalizeTerminalId(data.terminal_id || data.terminalId);
       startWaiting();
     }).catch(function(err){
-      if (err && (err.code === 41301 || err.status === 413 || err.httpStatus === 413)) { toShooterFromSolve('413 图片太大请重拍'); return; }
-      if (err && (err.code === 42901 || err.status === 429)) { toShooterFromSolve('429 操作太快请稍等'); return; }
-      toShooterFromSolve(friendlyError(err));
+      if (err && (err.code === 41301 || err.status === 413 || err.httpStatus === 413)) { toShooterFromSolve({ title:ERR_TITLE['413'], code:'413' }); return; }
+      if (err && (err.code === 42901 || err.status === 429)) { toShooterFromSolve({ title:ERR_TITLE['429'], code:'429' }); return; }
+      toShooterFromSolve(errInfo(err));
     });
   }
   function toShooterFromSolve(message){
@@ -12951,7 +13019,10 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       li.textContent = step;
       list.appendChild(li);
     });
-    document.getElementById('resultAnswer').textContent = q.answer != null ? q.answer : '';
+    /* v5.21：模型只给思路没给答案时不能留白屏，明确告诉用户重拍完整题目 */
+    document.getElementById('resultAnswer').textContent = (q.answer != null && String(q.answer).trim())
+      ? q.answer
+      : '这道题模型没给出答案，请重拍完整题目再试。';
   }
   document.getElementById('qPrevBtn').addEventListener('click', function(){
     if (!QUESTIONS.length) return;
