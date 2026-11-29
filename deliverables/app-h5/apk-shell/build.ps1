@@ -9,8 +9,8 @@ $root      = $PSScriptRoot
 $bt        = "$sdk\build-tools\34.0.0"
 $androidJar= "$sdk\platforms\android-34\android.jar"
 $srcH5     = Join-Path $root "..\index.html"
-$outApk    = Join-Path $root "jianti-2.0.0-debug.apk"
-$delivApk  = Join-Path $root "..\jianti-2.0.0-debug.apk"
+$outApk    = Join-Path $root "jianti-2.1.0-debug.apk"
+$delivApk  = Join-Path $root "..\jianti-2.1.0-debug.apk"
 
 $env:JAVA_HOME = $jdk
 $env:PATH = "$jdk\bin;$env:PATH"
