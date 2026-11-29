@@ -1069,7 +1069,6 @@
             <div class="box claim-box">
               <h4>向家长申请</h4>
               <button type="button" id="claimAsk">发送申请</button>
-              <button type="button" id="claimCancel" class="ghost" hidden>撤回申请</button>
             </div>
           </div>
           <div class="claim-feedback" id="claimFeedback"></div>
@@ -13283,14 +13282,14 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       evAdvance.push(Date.now());
       addRecord('预支领取解题卡', '+1 张', '终端 1');
       renderCardBalance(); renderQuestion(); renderDailyUsage();
-      claimFeedback.textContent = '解题卡已领取，请合理使用。';
+      claimFeedback.textContent = '预支成功';
       document.getElementById('claimAdvance').disabled = false;
     }).catch(function(err){
       document.getElementById('claimAdvance').disabled = false;
       claimFeedback.textContent = friendlyError(err);
     });
   });
-  var claimCancel = document.getElementById('claimCancel');
+  /* 1821/v157：申请只发不撤回，不再保留撤回按钮与撤回流程 */
   document.getElementById('claimAsk').addEventListener('click', function(){
     if (askPending) return;
     document.getElementById('claimAsk').disabled = true;
@@ -13301,28 +13300,12 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       askApplicationId = data && (data.application_id || data.id || data.appId) || '';
       evAsk.push(Date.now());
       renderAsk();
-      claimFeedback.textContent = '申请已发送。';
-      claimCancel.hidden = false;
+      claimFeedback.textContent = '发送成功';
       document.getElementById('claimAsk').disabled = false;
     }).catch(function(err){
       claimFeedback.textContent = friendlyError(err);
       document.getElementById('claimAsk').disabled = false;
     });
-  });
-  claimCancel.addEventListener('click', function(){
-    if (!askPending) return;
-    if (!askApplicationId) { claimFeedback.textContent = '申请撤回接口未返回单号，请稍后再试。'; return; }
-    claimCancel.disabled = true;
-    api.applicationWithdraw(askApplicationId).then(function(){
-      askPending = false;
-      askApplicationId = '';
-      claimFeedback.textContent = '申请已撤回。';
-      claimCancel.hidden = true;
-      hideAskPush();
-      renderAsk();
-    }).catch(function(err){
-      claimFeedback.textContent = friendlyError(err);
-    }).then(function(){ claimCancel.disabled = false; });
   });
   document.getElementById('claimReturnBtn').addEventListener('click', function(){ goTo(4); });
   /* 审批条件：批之前先选按张还是按倍、再填数字；按倍＝每日张数×倍数，点对号按选好的条件批 */
@@ -13360,7 +13343,6 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     op.then(function(data){
       askPending = false;
       hideAskPush();
-      claimCancel.hidden = true;
       if (approve) {
         var grant = data && data.granted_cards != null
           ? Math.max(0, Number(data.granted_cards) || 0)

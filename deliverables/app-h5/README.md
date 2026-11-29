@@ -7,7 +7,7 @@
 | 文件 | 说明 |
 |---|---|
 | `index.html` | 全部实现，单文件（HTML + CSS + JS），无外部依赖、无 CDN |
-| `jianti-2.1.7-debug.apk` | 安卓 WebView 壳：沉浸式全屏（无状态栏/导航栏）、横屏、屏幕常亮，内置同一份 `index.html`；调试签名。versionCode 9 / versionName 2.1.7（每次重打包必须同时升 versionCode 与小版本号，否则安装提示「版本相同」）。2.1.7：手机对照原型 v157，8 行截断改 `-webkit-line-clamp:8`、自动换行；思路渲染优先用服务端 `thinking_segments` 分段数组，`has_answer=false` 显示「无答案」并禁用。2026-11-17 修 `hideSystemBars()` 调用时机导致的 API 30+ 闪崩，V2046A 真机首启通过（见 SELFTEST 7.2） |
+| `jianti-2.1.8-debug.apk` | 安卓 WebView 壳：沉浸式全屏（无状态栏/导航栏）、横屏、屏幕常亮，内置同一份 `index.html`；调试签名。versionCode 10 / versionName 2.1.8（每次重打包必须同时升 versionCode 与小版本号，否则安装提示「版本相同」）。2.1.8：手机对照原型 v157，第8屏「预支成功」「发送成功」，去掉撤回按钮与撤回流程；2.1.7 已做 8 行截断 `-webkit-line-clamp:8`、自动换行、思路渲染优先用服务端 `thinking_segments` 分段数组、`has_answer=false` 显示「无答案」并禁用。2026-11-17 修 `hideSystemBars()` 调用时机导致的 API 30+ 闪崩，V2046A 真机首启通过（见 SELFTEST 7.2） |
 | `apk-shell/` | APK 壳源码：`src/com/jianti/app/MainActivity.java`、`AndroidManifest.xml`、`build.ps1`（重建脚本）。debug.keystore 为签名私钥，不入库 |
 | `README.md` | 本文件 |
 | `SELFTEST.md` | 自测记录（方法、结果、限制） |
@@ -21,7 +21,7 @@
    npx serve .
    ```
 3. 打开后先在设置（第 6 屏）里确认网关：默认官方地址 `solve.mhq-ai.xyz:8000`（界面不显示该地址），也可填自有 IP（端口 8000）。
-4. 装 APK：`adb install -r jianti-2.1.7-debug.apk`。壳内已带 `assets/index.html`，不需要静态服务器；打开即横屏全屏、无状态栏、屏幕不熄灭。壳已开 `allowUniversalAccessFromFileURLs`，`file://` 页面可直接请求 http 网关。
+4. 装 APK：`adb install -r jianti-2.1.8-debug.apk`。壳内已带 `assets/index.html`，不需要静态服务器；打开即横屏全屏、无状态栏、屏幕不熄灭。壳已开 `allowUniversalAccessFromFileURLs`，`file://` 页面可直接请求 http 网关。
 
 ## APK 壳重建
 
@@ -29,7 +29,7 @@
 
 1. 装 JDK 17、Android SDK（`build-tools\34.0.0` 与 `platforms\android-34`）。
 2. 用环境变量 `JT2_JDK`（JDK 根目录）、`JT2_SDK`（SDK 根目录）指到本机路径；不设则用脚本里的默认路径。
-3. 在 `apk-shell/` 目录运行 `.\build.ps1`：脚本把上一级 `index.html` 打进 `assets/`，编辑 `MainActivity.java`、d8 生成 dex、`aapt2 link → zipalign → apksigner` 签名，输出 `apk-shell/jianti-2.1.7-debug.apk` 并同步到上一级交付目录。`debug.keystore` 不入库，首次运行自动生成（`CN=Android Debug`，仅调试签名）。每次重打包前先升 `AndroidManifest.xml` 的 versionCode 和 versionName 小版本。
+3. 在 `apk-shell/` 目录运行 `.\build.ps1`：脚本把上一级 `index.html` 打进 `assets/`，编辑 `MainActivity.java`、d8 生成 dex、`aapt2 link → zipalign → apksigner` 签名，输出 `apk-shell/jianti-2.1.8-debug.apk` 并同步到上一级交付目录。`debug.keystore` 不入库，首次运行自动生成（`CN=Android Debug`，仅调试签名）。每次重打包前先升 `AndroidManifest.xml` 的 versionCode 和 versionName 小版本。
 4. 已验证：从交付源码重建出的 `classes.dex` 与内嵌 `assets/index.html` 同交付 APK 逐字节一致；APK 整体 SHA 因调试 keystore 每次新建而不同，属预期。
 
 ## 接口对接
@@ -51,8 +51,8 @@
 | A3 | `POST /cards/check` | 查余额/解锁态 |
 | A4 | `POST /cards/deduct` | 扣 1 张取答案 |
 | A5 | `POST /cards/advance` | 预支 1 张 |
-| A6 | `POST /applications` | 发申请（成功后停在领取页只显示“申请已发送。”） |
-| A7 | `POST /applications/{id}/withdraw` | 撤回申请 |
+| A6 | `POST /applications` | 发申请（成功后停在领取页只显示“发送成功”，不设撤回） |
+| A7 | `POST /applications/{id}/withdraw` | 撤回申请（接口保留；App 不接撤回入口） |
 | A8/A10 | `GET /config/server`、`GET /config/environment` | 服务器配置、温度/MEMO |
 | A9 | `GET /usage?range=7d\|30d\|90d` | 官方模型用量（`items[model,calls,cost]`、`total_cost`） |
 | A12 | `POST /solve/{job_id}/cancel` | 处理页没出结果就离开时撤掉本次任务（不弹窗、不提示） |
