@@ -9,8 +9,12 @@ $root      = $PSScriptRoot
 $bt        = "$sdk\build-tools\34.0.0"
 $androidJar= "$sdk\platforms\android-34\android.jar"
 $srcH5     = Join-Path $root "..\index.html"
-$outApk    = Join-Path $root "jianti-2.1.0-debug.apk"
-$delivApk  = Join-Path $root "..\jianti-2.1.0-debug.apk"
+# Version rule: every rebuild MUST bump versionCode AND versionName patch in AndroidManifest.xml,
+# otherwise install reports "same version" and overwrite installs look unchanged.
+$apkName   = 'jianti-2.1.1-debug.apk'
+$outApk    = "$root\$apkName"
+$delivApk  = "$root\..\$apkName"
+Write-Host "APK OUT: $outApk"
 
 $env:JAVA_HOME = $jdk
 $env:PATH = "$jdk\bin;$env:PATH"
@@ -70,7 +74,7 @@ if (-not (Test-Path "$root\debug.keystore")) {
     -dname "CN=Android Debug,O=Android,C=US"
   if ($LASTEXITCODE -ne 0) { throw "keytool failed" }
 }
-if (Test-Path $outApk) { Remove-Item $outApk -Force }
+if ([System.IO.File]::Exists($outApk)) { [System.IO.File]::Delete($outApk) }
 & "$bt\apksigner.bat" sign --ks "$root\debug.keystore" --ks-pass pass:android --key-pass pass:android `
   --min-sdk-version 24 --out $outApk "$root\build\aligned.apk"
 if ($LASTEXITCODE -ne 0) { throw "apksigner failed" }
