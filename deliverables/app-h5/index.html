@@ -138,6 +138,8 @@
   .wait-state{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4.6222dvh;text-align:center;}
   .wait-clock{font-size:20.9778dvh;font-weight:800;line-height:1;letter-spacing:-.01em;}
   .wait-big{font-size:12.8dvh;font-weight:800;}
+  .wait-cancel{align-self:center;flex:none;border:0.8dvh solid var(--ink);background:var(--panel);color:var(--ink);border-radius:4.2667dvh;font-size:6.4dvh;font-weight:800;height:11.3778dvh;min-height:0;padding:0 5.3333dvh;margin-bottom:1.4222dvh;}
+  .wait-cancel:active{transform:scale(.98);}
   .wait-bar{align-self:stretch;height:4.6222dvh;border:0.8dvh solid var(--ink);border-radius:99px;overflow:hidden;background:var(--panel);}
   .wait-fill{height:100%;width:0;background:var(--ink);transition:width .5s ease;}
   .send-stages{display:flex;align-self:stretch;gap:1.7778dvh;}
@@ -943,6 +945,7 @@
             <div class="send-stage"><span class="stage-dot num">4</span><span class="stage-label">NLP</span></div>
             <div class="send-stage"><span class="stage-dot num">5</span><span class="stage-label">下发</span></div>
           </div>
+          <button class="wait-cancel" id="waitCancel" type="button" aria-label="取消处理">取消</button>
         </div>
       </div>
     </section>
@@ -12572,6 +12575,8 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
 
   /* --- 第4屏 处理：五阶段状态机 1上传 2网关 3大模型 4NLP 5下发 --- */
   var SEND_DURATIONS = [500, 500, 1100, 600, 500];
+  /* 2096①：处理页取消回调由 startWaiting 注入，点「取消」时停掉本 job 的轮询、清 job 回取景器 */
+  var cancelWaitingFn = null;
   function clearWaiting(){
     if (waitTimer) { clearTimeout(waitTimer); waitTimer = null; }
     waitTimers.forEach(function(t){ clearTimeout(t); });
@@ -12620,8 +12625,16 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       if (message) showErrorDialog(message);
       activeJob = null;
       clearWaiting();
+      cancelWaitingFn = null;
       goTo(2);
     }
+    /* 2096①：用户主动取消——停轮询、作废旧 job（异步轮询回来因 jobId 不匹配被丢弃）、回取景器，不弹错误 */
+    cancelWaitingFn = function(){
+      activeJob = null;
+      clearWaiting();
+      cancelWaitingFn = null;
+      goTo(2);
+    };
     // 判题完成：等本地动画补齐到 5 再跳结果页，保证五步都完整显示。
     function finishWhenStagesShown(cb){
       if (stageShown >= 5 || current !== 3) { cb(); return; }
@@ -13029,6 +13042,10 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
   }
   document.getElementById('shutterBtn').addEventListener('click', shutterTake);
   document.getElementById('finderConfirm').addEventListener('click', confirmSend);
+  /* 2096①：处理页「取消」——停掉当前轮询回取景器；没有在跑的 job 就直接回取景器 */
+  document.getElementById('waitCancel').addEventListener('click', function(){
+    if (typeof cancelWaitingFn === 'function') cancelWaitingFn(); else goTo(2);
+  });
 
   /* --- 第5/6屏 五道题（与板子稿同一套数据） --- */
   var QUESTIONS = [];
@@ -13461,9 +13478,12 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       if (v !== el.value) el.value = v;
     });
   });
-  /* 第 1、2 屏左上角同一个管理入口：已登录直达输密码，未登录先登录 */
+  /* 第 1、2 屏左上角同一个管理入口：已登录直达输密码，未登录先登录（记住意图，登录后回管理页） */
   Array.prototype.forEach.call(document.querySelectorAll('.mgmt-entry'), function(b){
-    b.addEventListener('click', function(){ goTo(loggedIn ? 10 : 8); });
+    b.addEventListener('click', function(){
+      if (loggedIn) goTo(10);
+      else { loginIntent = 'mgmt'; goTo(8); }
+    });
   });
   /* 476：注册/登录/重置反馈统一走 viewport 顶部的 form-toast，软键盘盖不住。
      传空串立即收起；非空显示后 2.4s 自动消失，避免残留盖住界面。 */
@@ -13491,6 +13511,8 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
   /* v5.9：登录成功后若有「登录后继续」的待办（未登录点勾发的那张题），
      先续发再决定去哪屏；没有待办才按原逻辑进管理屏。 */
   var pendingSendAfterLogin = null;
+  /* 2095：登录意图——只有从管理入口进登录页才回管理密码页；拍题 token 失效被顶回登录等情况回 home */
+  var loginIntent = '';
   function afterLoginSuccess(phone, data, fromGate){
     loggedIn = true;
     setAuthIdentity(data);
@@ -13501,11 +13523,13 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     showFormFeedback('');
     /* 登录是常态：保留登录态，不因为普通业务失败反复弹回登录屏 */
     if (loggedIn) { loadCardBalance(); loadApplications(); }
+    var intent = loginIntent; loginIntent = '';
     if (fromGate && pendingSendAfterLogin) {
       var arr = pendingSendAfterLogin; pendingSendAfterLogin = null;
       goTo(3);                  /* v5.16/1137：续发同样一帧落处理页，不等扫码/网络 */
       processJpegBytes(arr);    /* 登录后继续发送刚才那张题 */
-    } else goTo(10);
+    } else if (intent === 'mgmt') goTo(10);
+    else goTo(1);               /* 2095：拍题 token 失效被顶回登录后回 home，不再误进管理页 */
   }
   document.getElementById('loginBtn').addEventListener('click', function(){
     var phone = document.getElementById('loginPhone').value.trim();

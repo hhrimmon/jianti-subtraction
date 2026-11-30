@@ -7,7 +7,7 @@
 | 文件 | 说明 |
 |---|---|
 | `index.html` | 全部实现，单文件（HTML + CSS + JS），无外部依赖、无 CDN |
-| `jianti-2.1.10-debug.apk` | 安卓 WebView 壳：沉浸式全屏（无状态栏/导航栏）、横屏、屏幕常亮，内置同一份 `index.html`；调试签名。versionCode 12 / versionName 2.1.10（每次重打包必须同时升 versionCode 与小版本号，否则安装提示「版本相同」）。2.1.10：`admin_password_required` 的 403 按管理密码门禁处理——不弹错误，直接弹六位管理密码框，验证后自动重试原请求；403「拒绝服务」只保留真正越权；登录页字段改「账号」「密码」，新增「记住账号和密码」（勾选后仅存本机 `jt2-login-remember`，下次自动填），用户不主动退出保持登录，只有服务端明确 token 失效才回登录页。2.1.9：App 报错码改 v2.0（13 码，文案 ≤10 字），过渡期 504 按 424 文案、50401 按 425 文案，错误号保留服务端原码；401 回登录页不弹错误；402 板子专用 App 不接。2.1.8：第8屏按 v157「预支成功」「发送成功」并去掉撤回；2.1.7：8 行截断、自动换行、thinking_segments 分段、has_answer=false 禁用。2026-11-17 修 `hideSystemBars()` 调用时机导致的 API 30+ 闪崩，V2046A 真机首启通过（见 SELFTEST 7.2） |
+| `jianti-2.1.11-debug.apk` | 安卓 WebView 壳：沉浸式全屏（无状态栏/导航栏）、横屏、屏幕常亮，内置同一份 `index.html`；调试签名。versionCode 13 / versionName 2.1.11（每次重打包必须同时升 versionCode 与小版本号，否则安装提示「版本相同」）。2.1.11：修拍题 token 失效被顶回登录后登录成功误进管理密码页——按登录意图区分，只有管理入口进的登录才回管理页，其余回 home；第4屏处理页按 v159 新增「取消」按钮，点击停轮询、作废旧 job 回取景器。原 A12 撤任务仍由离开处理页触发。2.1.10：`admin_password_required` 的 403 按管理密码门禁处理——不弹错误，直接弹六位管理密码框，验证后自动重试原请求；403「拒绝服务」只保留真正越权；登录页字段改「账号」「密码」，新增「记住账号和密码」（勾选后仅存本机 `jt2-login-remember`，下次自动填），用户不主动退出保持登录，只有服务端明确 token 失效才回登录页。2.1.9：App 报错码改 v2.0（13 码，文案 ≤10 字），过渡期 504 按 424 文案、50401 按 425 文案，错误号保留服务端原码；401 回登录页不弹错误；402 板子专用 App 不接。2.1.8：第8屏按 v157「预支成功」「发送成功」并去掉撤回；2.1.7：8 行截断、自动换行、thinking_segments 分段、has_answer=false 禁用。2026-11-17 修 `hideSystemBars()` 调用时机导致的 API 30+ 闪崩，V2046A 真机首启通过（见 SELFTEST 7.2） |
 | `apk-shell/` | APK 壳源码：`src/com/jianti/app/MainActivity.java`、`AndroidManifest.xml`、`build.ps1`（重建脚本）。debug.keystore 为签名私钥，不入库 |
 | `README.md` | 本文件 |
 | `SELFTEST.md` | 自测记录（方法、结果、限制） |
@@ -21,7 +21,7 @@
    npx serve .
    ```
 3. 打开后先在设置（第 6 屏）里确认网关：默认官方地址 `solve.mhq-ai.xyz:8000`（界面不显示该地址），也可填自有 IP（端口 8000）。
-4. 装 APK：`adb install -r jianti-2.1.10-debug.apk`。壳内已带 `assets/index.html`，不需要静态服务器；打开即横屏全屏、无状态栏、屏幕不熄灭。壳已开 `allowUniversalAccessFromFileURLs`，`file://` 页面可直接请求 http 网关。
+4. 装 APK：`adb install -r jianti-2.1.11-debug.apk`。壳内已带 `assets/index.html`，不需要静态服务器；打开即横屏全屏、无状态栏、屏幕不熄灭。壳已开 `allowUniversalAccessFromFileURLs`，`file://` 页面可直接请求 http 网关。
 
 ## APK 壳重建
 
@@ -29,7 +29,7 @@
 
 1. 装 JDK 17、Android SDK（`build-tools\34.0.0` 与 `platforms\android-34`）。
 2. 用环境变量 `JT2_JDK`（JDK 根目录）、`JT2_SDK`（SDK 根目录）指到本机路径；不设则用脚本里的默认路径。
-3. 在 `apk-shell/` 目录运行 `.\build.ps1`：脚本把上一级 `index.html` 打进 `assets/`，编辑 `MainActivity.java`、d8 生成 dex、`aapt2 link → zipalign → apksigner` 签名，输出 `apk-shell/jianti-2.1.10-debug.apk` 并同步到上一级交付目录。`debug.keystore` 不入库，首次运行自动生成（`CN=Android Debug`，仅调试签名）。每次重打包前先升 `AndroidManifest.xml` 的 versionCode 和 versionName 小版本。
+3. 在 `apk-shell/` 目录运行 `.\build.ps1`：脚本把上一级 `index.html` 打进 `assets/`，编辑 `MainActivity.java`、d8 生成 dex、`aapt2 link → zipalign → apksigner` 签名，输出 `apk-shell/jianti-2.1.11-debug.apk` 并同步到上一级交付目录。`debug.keystore` 不入库，首次运行自动生成（`CN=Android Debug`，仅调试签名）。每次重打包前先升 `AndroidManifest.xml` 的 versionCode 和 versionName 小版本。
 4. 已验证：从交付源码重建出的 `classes.dex` 与内嵌 `assets/index.html` 同交付 APK 逐字节一致；APK 整体 SHA 因调试 keystore 每次新建而不同，属预期。
 
 ## 接口对接
@@ -55,7 +55,7 @@
 | A7 | `POST /applications/{id}/withdraw` | 撤回申请（接口保留；App 不接撤回入口） |
 | A8/A10 | `GET /config/server`、`GET /config/environment` | 服务器配置、温度/MEMO |
 | A9 | `GET /usage?range=7d\|30d\|90d` | 官方模型用量（`items[model,calls,cost]`、`total_cost`） |
-| A12 | `POST /solve/{job_id}/cancel` | 处理页没出结果就离开时撤掉本次任务（不弹窗、不提示） |
+| A12 | `POST /solve/{job_id}/cancel` | 处理页没出结果就离开时撤掉本次任务（不弹窗、不提示）；v159 新增「取消」按钮同样走此端点，点后停轮询、作废旧 job 回取景器 |
 | A13 | `POST /solve/{job_id}/skip` | 已实现方法 `api.solveSkip`，但 v155 原型没有「跳过」入口，界面不调用 |
 | B1–B13 | applications / terminals / models / config / records / cards rules | 管理端各屏 |
 | B14–B20 | `/auth/*`、`/family*` | 登录注册、管理密码、家庭组 |
