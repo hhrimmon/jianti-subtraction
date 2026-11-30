@@ -7,7 +7,7 @@
 | 文件 | 说明 |
 |---|---|
 | `index.html` | 全部实现，单文件（HTML + CSS + JS），无外部依赖、无 CDN |
-| `jianti-2.1.9-debug.apk` | 安卓 WebView 壳：沉浸式全屏（无状态栏/导航栏）、横屏、屏幕常亮，内置同一份 `index.html`；调试签名。versionCode 11 / versionName 2.1.9（每次重打包必须同时升 versionCode 与小版本号，否则安装提示「版本相同」）。2.1.9：App 报错码改 v2.0（13 码，文案 ≤10 字），过渡期 504 按 424 文案、50401 按 425 文案，错误号保留服务端原码；401 回登录页不弹错误；402 板子专用 App 不接。2.1.8：第8屏按 v157「预支成功」「发送成功」并去掉撤回；2.1.7：8 行截断、自动换行、thinking_segments 分段、has_answer=false 禁用。2026-11-17 修 `hideSystemBars()` 调用时机导致的 API 30+ 闪崩，V2046A 真机首启通过（见 SELFTEST 7.2） |
+| `jianti-2.1.10-debug.apk` | 安卓 WebView 壳：沉浸式全屏（无状态栏/导航栏）、横屏、屏幕常亮，内置同一份 `index.html`；调试签名。versionCode 12 / versionName 2.1.10（每次重打包必须同时升 versionCode 与小版本号，否则安装提示「版本相同」）。2.1.10：`admin_password_required` 的 403 按管理密码门禁处理——不弹错误，直接弹六位管理密码框，验证后自动重试原请求；403「拒绝服务」只保留真正越权；登录页字段改「账号」「密码」，新增「记住账号和密码」（勾选后仅存本机 `jt2-login-remember`，下次自动填），用户不主动退出保持登录，只有服务端明确 token 失效才回登录页。2.1.9：App 报错码改 v2.0（13 码，文案 ≤10 字），过渡期 504 按 424 文案、50401 按 425 文案，错误号保留服务端原码；401 回登录页不弹错误；402 板子专用 App 不接。2.1.8：第8屏按 v157「预支成功」「发送成功」并去掉撤回；2.1.7：8 行截断、自动换行、thinking_segments 分段、has_answer=false 禁用。2026-11-17 修 `hideSystemBars()` 调用时机导致的 API 30+ 闪崩，V2046A 真机首启通过（见 SELFTEST 7.2） |
 | `apk-shell/` | APK 壳源码：`src/com/jianti/app/MainActivity.java`、`AndroidManifest.xml`、`build.ps1`（重建脚本）。debug.keystore 为签名私钥，不入库 |
 | `README.md` | 本文件 |
 | `SELFTEST.md` | 自测记录（方法、结果、限制） |
@@ -21,7 +21,7 @@
    npx serve .
    ```
 3. 打开后先在设置（第 6 屏）里确认网关：默认官方地址 `solve.mhq-ai.xyz:8000`（界面不显示该地址），也可填自有 IP（端口 8000）。
-4. 装 APK：`adb install -r jianti-2.1.9-debug.apk`。壳内已带 `assets/index.html`，不需要静态服务器；打开即横屏全屏、无状态栏、屏幕不熄灭。壳已开 `allowUniversalAccessFromFileURLs`，`file://` 页面可直接请求 http 网关。
+4. 装 APK：`adb install -r jianti-2.1.10-debug.apk`。壳内已带 `assets/index.html`，不需要静态服务器；打开即横屏全屏、无状态栏、屏幕不熄灭。壳已开 `allowUniversalAccessFromFileURLs`，`file://` 页面可直接请求 http 网关。
 
 ## APK 壳重建
 
@@ -29,14 +29,14 @@
 
 1. 装 JDK 17、Android SDK（`build-tools\34.0.0` 与 `platforms\android-34`）。
 2. 用环境变量 `JT2_JDK`（JDK 根目录）、`JT2_SDK`（SDK 根目录）指到本机路径；不设则用脚本里的默认路径。
-3. 在 `apk-shell/` 目录运行 `.\build.ps1`：脚本把上一级 `index.html` 打进 `assets/`，编辑 `MainActivity.java`、d8 生成 dex、`aapt2 link → zipalign → apksigner` 签名，输出 `apk-shell/jianti-2.1.9-debug.apk` 并同步到上一级交付目录。`debug.keystore` 不入库，首次运行自动生成（`CN=Android Debug`，仅调试签名）。每次重打包前先升 `AndroidManifest.xml` 的 versionCode 和 versionName 小版本。
+3. 在 `apk-shell/` 目录运行 `.\build.ps1`：脚本把上一级 `index.html` 打进 `assets/`，编辑 `MainActivity.java`、d8 生成 dex、`aapt2 link → zipalign → apksigner` 签名，输出 `apk-shell/jianti-2.1.10-debug.apk` 并同步到上一级交付目录。`debug.keystore` 不入库，首次运行自动生成（`CN=Android Debug`，仅调试签名）。每次重打包前先升 `AndroidManifest.xml` 的 versionCode 和 versionName 小版本。
 4. 已验证：从交付源码重建出的 `classes.dex` 与内嵌 `assets/index.html` 同交付 APK 逐字节一致；APK 整体 SHA 因调试 keystore 每次新建而不同，属预期。
 
 ## 接口对接
 
 - 基地址：默认官方 `solve.mhq-ai.xyz:8000`；自有地址在设置屏填写后生效并持久化到 `localStorage`（键 `jt2-server-address`），重开 App 继续连同一台服务器；切官方会清掉该地址。仅存地址，不存 token/口令。
 - 统一信封 `{code,message,data}`，程序只判 `code`；`message` 仅用于展示。服务端骨架实际口径是 `{"error":{"code","message"}}` 报错、成功时直接返回数据对象，`request()` 对两种口径都做归一：先取 `error.code/message`，成功响应无 `code` 也按成功取数据，不把骨架的成功响应当失败。
-- 鉴权：登录/注册成功后把 token 放内存变量，**不落盘、不硬编码**；退出登录即清空。
+- 鉴权：登录/注册成功后把 token 放内存变量，**不落盘、不硬编码**；退出登录即清空。勾选「记住账号和密码」时仅把账号与登录密码保存到本机 `localStorage`（键 `jt2-login-remember`）用于下次自动填，token 与后端密钥仍不落盘。
 - 幂等：扣卡、预支、申请、审批每次操作运行时用 `crypto.randomUUID()` 生成 `Idempotency-Key`；拍题按**照片内容哈希**复用同一个 key，同一张照片重发不会重复建 job。
 - 请求超时 8 秒；超时或连不上统一提示，停留在当前屏，不自动重试。429 读 `Retry-After`，提示用户等 N 秒后手动按快门重试，不自动循环。
 - 设备号：按文档 16 位纯数字，第 1 位是类型码（1 嵌入式 / 2 安卓 / 3 苹果 / 4 鸿蒙 / 0 其他），后 15 位由本机种子稳定哈希得到，存 `localStorage` 的种子只为保证同一台机号不变，不存任何 token。
@@ -104,4 +104,4 @@
 
 ## 安全
 
-不包含任何 token、密码、密钥；不写入本地存储；不改服务器端代码与线上配置。
+不包含任何 token、密码、密钥、后端密钥或管理口令；不改服务器端代码与线上配置。按用户勾选保存的账号与登录密码只写本机 `localStorage`（键 `jt2-login-remember`）用于自动填，不保存 token；取消勾选或注册新账号时删除。

@@ -266,6 +266,8 @@
   .field input::placeholder{color:var(--ink-3);}
   .field .mini-btn{flex:none;border:0.8dvh solid var(--ink);background:var(--panel);color:var(--ink);border-radius:3.2dvh;font-size:5.5111dvh;font-weight:800;padding:0 2.8444dvh;height:12.0889dvh;min-height:0;}
   .field .mini-btn:active{transform:scale(.96);}
+  .remember-row{display:flex;align-items:center;gap:1.4222dvh;font-size:5.8667dvh;font-weight:700;color:var(--ink-2);line-height:1.2;}
+  .remember-row input{width:4.9778dvh;height:4.9778dvh;accent-color:#111;flex:none;margin:0;}
   .big-btn{border:0.8dvh solid var(--ink);background:var(--ink);color:#f4f4f4;border-radius:4.2667dvh;font-size:7.1111dvh;font-weight:800;height:13.5111dvh;min-height:0;width:100%;}
   .big-btn:active{transform:scale(.98);}
   .ghost-btn{border:0.8dvh solid var(--ink);background:var(--panel);color:var(--ink);border-radius:4.2667dvh;font-size:6.4dvh;font-weight:800;height:12.0889dvh;min-height:0;width:100%;}
@@ -1088,8 +1090,9 @@
           </div>
           <div class="form-wrap">
             <div class="box form-box">
-              <div class="field"><label for="loginPhone">手机号</label><input id="loginPhone" type="tel" inputmode="numeric" maxlength="11" autocomplete="tel" placeholder="输入手机号"></div>
+              <div class="field"><label for="loginPhone">账号</label><input id="loginPhone" type="tel" inputmode="numeric" maxlength="11" autocomplete="username" placeholder="输入账号"></div>
               <div class="field"><label for="loginPwd">密码</label><input id="loginPwd" type="password" autocomplete="current-password" placeholder="输入密码"></div>
+              <label class="remember-row" for="loginRemember"><input id="loginRemember" type="checkbox"> 记住账号和密码</label>
             </div>
             <button class="big-btn" id="loginBtn" type="button">登录</button>
             <button class="ghost-btn" id="toRegister" type="button">还没有账号 · 注册</button>
@@ -1153,7 +1156,7 @@
           </div>
           <div class="form-wrap">
             <div class="pin-view" id="pinView">
-              <div class="pin-prompt">请输入六位管理密码</div>
+              <div class="pin-prompt" id="mgmtPinPromptTitle">请输入六位管理密码</div>
               <div class="pin-row" id="pinRow">
                 <input class="pin-box" type="password" inputmode="numeric" maxlength="1" autocomplete="off" aria-label="管理密码第 1 位">
                 <input class="pin-box" type="password" inputmode="numeric" maxlength="1" autocomplete="off" aria-label="管理密码第 2 位">
@@ -11847,10 +11850,19 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
   var baseURL = DEFAULT_BASE_URL;
   var authToken = '';
   var terminalToken = '';
+  var adminPasswordGateCallback = null;
+  var authPersistence = { phone:'', password:'', remember:false };
+  try {
+    var savedAuth = JSON.parse(localStorage.getItem('jt2-login-remember') || '{}');
+    if (savedAuth && savedAuth.phone && savedAuth.password) authPersistence = {
+      phone:String(savedAuth.phone), password:String(savedAuth.password), remember:true
+    };
+  } catch (e) {}
   /* 登录（B16）返回的 role / member_no 缓存一份：GET /family 顶层不给这两项，
      管理员判定只能靠登录时的 role 或与 admin_member_no 比对 */
   var authRole = '';
   var authMemberNo = null;
+  var loggedIn = false;
   function setAuthIdentity(data){
     authRole = (data && (data.role || data.my_role)) || '';
     authMemberNo = data && data.member_no != null ? data.member_no : null;
@@ -11891,6 +11903,42 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
   }
   function setAuthToken(token){ authToken = token || ''; }
   function setTerminalToken(token){ terminalToken = token || ''; }
+  function isAdminPasswordGateError(err){
+    if (!err) return false;
+    if (err && err.adminPasswordRequired === true) return true;
+    var body = err.rawEnvelope || err.envelope || {};
+    var detail = body && body.error && typeof body.error === 'object' ? body.error : body;
+    var code = err.code != null ? String(err.code) : '';
+    var detailCode = detail && detail.code != null ? String(detail.code) : '';
+    var msg = String(err.message || '');
+    var detailMsg = detail && detail.message != null ? String(detail.message) : '';
+    var reason = String(err.failure_reason || err.failureReason || err.reason || (detail && (detail.failure_reason || detail.failureReason || detail.reason)) || '');
+    return code === 'admin_password_required' || detailCode === 'admin_password_required'
+      || reason === 'admin_password_required'
+      || msg === 'admin_password_required' || detailMsg === 'admin_password_required';
+  }
+  function saveRememberedLogin(phone, password, remember){
+    if (remember) {
+      try { localStorage.setItem('jt2-login-remember', JSON.stringify({ phone:phone, password:password })); } catch (e) {}
+    } else {
+      try { localStorage.removeItem('jt2-login-remember'); } catch (e) {}
+    }
+  }
+  function promptAdminPassword(retry){
+    var callback = typeof retry === 'function' ? retry : adminPasswordGateCallback;
+    if (typeof callback !== 'function') return false;
+    if (!authToken && !terminalToken) { showFormFeedback('登录已失效，请重新登录。'); goTo(8); return false; }
+    adminPasswordGateCallback = null;
+    mgmtPinVerified = false;
+    pin.clear();
+    showReset(false);
+    var promptTitle = document.getElementById('mgmtPinPromptTitle');
+    if (promptTitle) promptTitle.textContent = '请输入六位管理密码';
+    goTo(11);
+    pin.focusFirstEmpty();
+    adminPasswordGateCallback = callback;
+    return true;
+  }
   function tokenOf(data){
     return (data && (data.token || data.access_token || data.manage_token)) || '';
   }
@@ -11902,7 +11950,8 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
   }
   /* 1947/v2.0：App 错误码对照表v2.0（PRD v5.19 §6.9）——弹窗标题=短文案、内容=错误号。
      过渡期：服务端仍可能下发 504/50401，文案分别按 424/425 显示，错误号显示服务端原码。
-     402 是板子专用码，App 不接。401 在 request() 层直接回登录页，不走错误弹窗。 */
+     402 是板子专用码，App 不接。401 在 request() 层直接回登录页，不走错误弹窗。
+     1975/1976：admin_password_required 的 403 是管理密码门禁，在 request() 层直接弹密码框，不进错误码。 */
   var ERR_TITLE = {
     '401':'登录过期，请重新登录',
     '403':'拒绝服务',
@@ -11922,6 +11971,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     '-2':'服务器无响应'
   };
   function errInfo(err){
+    if (isAdminPasswordGateError(err)) return { title:'', code:'', adminPasswordRequired:true };
     err = err || {};
     var http = err.httpStatus || err.status || 0;
     var code = err.code;
@@ -11968,6 +12018,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
   /* 表单/行内提示仍用一行短句：短文案（错误号） */
   function friendlyError(err){
     var info = errInfo(err);
+    if (info.adminPasswordRequired) return '';
     return info.title + (info.code ? '（' + info.code + '）' : '');
   }
   function request(method, path, opts){
@@ -12007,22 +12058,37 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
             code = envelope.error.code;
             message = envelope.error.message;
           }
+          /* 1975/1976：管理密码是门禁不是错误码，admin_password_required 的 403 不弹任何错误，直接弹密码框 */
+          if (resp.status === 403 && isAdminPasswordGateError({ code:code, message:message, rawEnvelope:envelope }) && !opts.skipAdminPasswordGate) {
+            promptAdminPassword(function(){
+              var retriedOpts = {};
+              Object.keys(opts || {}).forEach(function(k){ retriedOpts[k] = opts[k]; });
+              if (Object.prototype.hasOwnProperty.call(opts || {}, 'rawBody')) retriedOpts.rawBody = opts.rawBody;
+              if (Object.prototype.hasOwnProperty.call(opts || {}, 'body')) retriedOpts.body = opts.body;
+              return request(method, path, retriedOpts);
+            });
+            var gateErr = apiError('', code, 403);
+            gateErr.adminPasswordRequired = true;
+            gateErr.failure_reason = 'admin_password_required';
+            gateErr.httpStatus = 403;
+            throw gateErr;
+          }
           if (resp.status === 401) {
-            /* v5.18/浩爷令：App 登录即可用，不强制绑定终端。
-               终端口 401 一律按登录失效处理——清 token 回登录页重登，不跳设置页、不提示「未绑定」。 */
-            if (opts.terminal) {
+            /* 2005：只有服务端明确 token 失效才回登录页；普通 401（如未绑定/未授权）不把用户踢下线。
+               登录是常态：用户不主动退出就保持登录态，不因为业务失败反复弹回登录屏。 */
+            var tokenInvalid = code === 40101 || code === '40101' || /token.*(无效|失效)|invalid.*token/i.test(String(message || ''));
+            if (tokenInvalid) {
               terminalToken = '';
               authToken = '';
               authRole = '';
               authMemberNo = null;
+              loggedIn = false;
               goTo(8);
               throw apiError('登录已失效，请重新登录。', code || 401, 401);
             }
-            authToken = '';
-            authRole = '';
-            authMemberNo = null;
-            goTo(8);
-            throw apiError('登录已失效，请重新登录。', code || 401, 401);
+            var authErr = apiError(message || '登录已失效，请重新登录。', code || 401, 401);
+            authErr.httpStatus = 401;
+            throw authErr;
           }
           if (!resp.ok || !envelope || (code !== undefined && code !== 0)) {
             var err = apiError(message, code, resp.status);
@@ -12169,7 +12235,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     });
   };
   api.sendCode = function(phone, purpose){ return request('POST', '/auth/send-code', { body:{ phone:phone, purpose:purpose }, auth:false }); };
-  api.verifyAdminPassword = function(adminPassword){ return request('POST', '/auth/admin-password/verify', { body:{ admin_password:adminPassword } }); };
+  api.verifyAdminPassword = function(adminPassword){ return request('POST', '/auth/admin-password/verify', { body:{ admin_password:adminPassword }, skipAdminPasswordGate:true }); };
   api.resetAdminPassword = function(payload){ return request('POST', '/auth/admin-password/reset', { body:payload, auth:false }); };
   api.updatePasswords = function(payload){ return request('POST', '/auth/passwords', { body:payload }); };
   api.listApplications = function(params){ return request('GET', '/applications' + (params ? '?' + qs(params) : '')); };
@@ -12550,6 +12616,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       }, acc));
     });
     function toShooter(message){
+      if (message && message.adminPasswordRequired) return;
       if (message) showErrorDialog(message);
       activeJob = null;
       clearWaiting();
@@ -12638,6 +12705,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
   }
 
   function showCaptureFeedback(message){
+    if (message && typeof message === 'object' && isAdminPasswordGateError(message)) return;
     var box = document.getElementById('finderFeedback');
     if (box) {
       box.textContent = message || '';
@@ -12653,6 +12721,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
   var errDialogTitle = document.getElementById('errDialogTitle');
   var errDialogText = document.getElementById('errDialogText');
   function showErrorDialog(info){
+    if (isAdminPasswordGateError(info)) return;
     var title = '', code = '';
     if (info && typeof info === 'object') { title = info.title || ''; code = info.code != null ? String(info.code) : ''; }
     else { title = String(info || ''); }
@@ -12854,6 +12923,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     });
   }
   function toShooterFromSolve(message){
+    if (message && message.adminPasswordRequired) return;
     activeJob = null;
     clearWaiting();
     goTo(2);
@@ -13376,7 +13446,6 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
   askReject.addEventListener('click', function(){ askDecide(false); });
 
   /* --- 第9/10屏 登录 / 注册 --- */
-  var loggedIn = false;
   /* 账号信息条不写 ID，写注册用的手机号：登录／注册时填的号码带过来，11 位连着写、不加空格分段 */
   var acctPhone = document.getElementById('acctPhone');
   function renderAcctPhone(p){
@@ -13404,6 +13473,11 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     if (!t) return;
     if (formToastTimer) { clearTimeout(formToastTimer); formToastTimer = null; }
     if (!text) { t.hidden = true; t.textContent = ''; return; }
+    if (typeof text === 'object' && text.adminPasswordRequired) return;
+    if (typeof text === 'object' && isAdminPasswordGateError(text)) {
+      if (!promptAdminPassword()) showFormFeedback('登录已失效，请重新登录。');
+      return;
+    }
     t.textContent = text;
     t.hidden = false;
     formToastTimer = setTimeout(function(){ t.hidden = true; }, 2400);
@@ -13420,10 +13494,13 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
   function afterLoginSuccess(phone, data, fromGate){
     loggedIn = true;
     setAuthIdentity(data);
+    var token = tokenOf(data);
+    if (token) setAuthToken(token);
     renderAcctPhone(phone);
+    saveRememberedLogin(phone, document.getElementById('loginPwd').value, !!document.getElementById('loginRemember').checked);
     showFormFeedback('');
-    /* 登录后立刻按服务端刷新卡余额与待批申请，home 的「今日剩余」不再是 --- */
-    loadCardBalance(); loadApplications();
+    /* 登录是常态：保留登录态，不因为普通业务失败反复弹回登录屏 */
+    if (loggedIn) { loadCardBalance(); loadApplications(); }
     if (fromGate && pendingSendAfterLogin) {
       var arr = pendingSendAfterLogin; pendingSendAfterLogin = null;
       goTo(3);                  /* v5.16/1137：续发同样一帧落处理页，不等扫码/网络 */
@@ -13434,7 +13511,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     var phone = document.getElementById('loginPhone').value.trim();
     var pwd = document.getElementById('loginPwd').value;
     dismissKeyboard();
-    if (!phone || !pwd) { showFormFeedback('先填手机号和密码。'); return; }
+    if (!phone || !pwd) { showFormFeedback('先填账号和密码。'); return; }
     document.getElementById('loginBtn').disabled = true;
     var fromGate = !!pendingSendAfterLogin;
     /* 登录只走服务端校验，不留本地直登口 */
@@ -13485,8 +13562,11 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
   document.getElementById('logoutBtn').addEventListener('click', function(){
     loggedIn = false;
     authToken = '';
+    terminalToken = '';
     authRole = '';
     authMemberNo = null;
+    mgmtPinVerified = false;
+    saveRememberedLogin(document.getElementById('loginPhone').value, document.getElementById('loginPwd').value, !!document.getElementById('loginRemember').checked);
     goTo(8);
   });
 
@@ -13616,13 +13696,18 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
   var mgmtPinVerified = false, mgmtPinChecking = false;
   function verifyMgmtPin(){
     if (!/^\d{6}$/.test(pin.value()) || mgmtPinChecking) return;
-    if (mgmtPinVerified) { enterMgmt(); return; }
+    var gateCallback = adminPasswordGateCallback;
+    if (mgmtPinVerified && !gateCallback) { enterMgmt(); return; }
     mgmtPinChecking = true;
     var btn = document.getElementById('pinEnterBtn');
     btn.disabled = true;
     api.verifyAdminPassword(pin.value()).then(function(){
       mgmtPinVerified = true;
-      enterMgmt();
+      var callback = adminPasswordGateCallback;
+      adminPasswordGateCallback = null;
+      var promptTitle = document.getElementById('mgmtPinPromptTitle');
+      if (promptTitle) promptTitle.textContent = '请输入六位管理密码';
+      if (callback) callback(pin.value()); else enterMgmt();
     }).catch(function(err){
       showFormFeedback(friendlyError(err));
     }).then(function(){
@@ -13631,6 +13716,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     });
   }
   var pin = wirePin('pinRow', verifyMgmtPin);
+  api.promptAdminPassword = promptAdminPassword;
   /* 注册页的管理员密码：同一套六个方块，只输数字、自动跳格 */
   wirePin('regAdminRow', null);
   document.getElementById('pinEnterBtn').addEventListener('click', verifyMgmtPin);
@@ -13658,8 +13744,11 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     api.resetAdminPassword({ phone:document.getElementById('resetPhone').value.trim(), code:document.getElementById('resetCode').value.trim(), new_admin_password:rst.value() }).then(function(){
       loggedIn = false;
       authToken = '';
+      terminalToken = '';
       authRole = '';
       authMemberNo = null;
+      mgmtPinVerified = false;
+      saveRememberedLogin('', '', false);
       rst.clear();
       document.getElementById('resetPhone').value = '';
       document.getElementById('resetCode').value = '';
@@ -13676,6 +13765,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
   var acctToast = document.getElementById('acctToast');
   var acctToastTimer = null;
   function setAcctFeedback(t){
+    if (isAdminPasswordGateError(t)) return;
     if (!acctToast) return;
     if (!t) { acctToast.hidden = true; return; }
     acctToast.textContent = t;
@@ -14717,6 +14807,10 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
   tick(); setInterval(tick, 1000);
 
 
+  document.getElementById('loginPhone').value = authPersistence.phone;
+  document.getElementById('loginPwd').value = authPersistence.password;
+  document.getElementById('loginRemember').checked = authPersistence.remember;
+  if (authPersistence.remember) renderAcctPhone(authPersistence.phone);
   renderCardBalance();
   renderFamGroupId();
   renderQuestion();
