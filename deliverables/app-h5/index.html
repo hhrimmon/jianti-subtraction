@@ -11900,24 +11900,24 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     err.status = status;
     return err;
   }
-  /* v5.20/1618：按错误码对照表v1.2——弹窗标题=短文案、内容=错误号；403 手机侧用「无权限」 */
+  /* 1947/v2.0：App 错误码对照表v2.0（PRD v5.19 §6.9）——弹窗标题=短文案、内容=错误号。
+     过渡期：服务端仍可能下发 504/50401，文案分别按 424/425 显示，错误号显示服务端原码。
+     402 是板子专用码，App 不接。401 在 request() 层直接回登录页，不走错误弹窗。 */
   var ERR_TITLE = {
-    '400':'没收到图片',
     '401':'登录过期，请重新登录',
-    '403':'无权限',
+    '403':'拒绝服务',
+    '404':'网关修复中',
+    '411':'网络不通',
+    '412':'上传照片失败',
     '413':'图片太大，请重拍',
-    '415':'图片格式不对',
-    '422':'没拍到题目',
-    '422R':'识别失败，请重拍',
-    '429':'操作太快，请稍等',
-    '499':'已取消',
-    '500':'判题异常，请重试',
-    '500R':'服务端重启，请重试',
-    '502':'模型返回异常',
-    '502H':'模型服务出错',
-    '503':'模型服务未通',
-    '504':'模型超时，请重试',
-    '50401':'判题超时，请重试',
+    '414':'图片格式不对',
+    '421':'大模型未连接',
+    '422':'大模型处理异常',
+    '423':'判题失败，请重试',
+    '424':'大模型响应超时，请重试',
+    '425':'网关连接超时，请重试',
+    '429':'大模型限流，请稍等',
+    '431':'拍照失败，请重试',
     '-1':'无法连接服务器',
     '-2':'服务器无响应'
   };
@@ -11927,30 +11927,41 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     var code = err.code;
     var num = err.code_num != null ? String(err.code_num) : (err.error_code_num != null ? String(err.error_code_num) : '');
     var reason = String(err.failure_reason || err.failureReason || '');
+    var near = function(c){ return { title:ERR_TITLE[c], code:c }; };
     if (err.noNet) return { title:ERR_TITLE['-1'], code:'-1' };
     if (err.timeout) return { title:ERR_TITLE['-2'], code:'-2' };
-    if (code === 50401) return { title:ERR_TITLE['50401'], code:'50401' };
-    if (reason === 'no_question') return { title:ERR_TITLE['422'], code:'422' };
-    if (reason === 'recognition_failed') return { title:ERR_TITLE['422R'], code:'422' };
-    if (reason === 'model_bad_response') return { title:ERR_TITLE['502'], code:'502' };
-    if (reason === 'model_http_error') return { title:ERR_TITLE['502H'], code:'502' };
-    if (reason === 'model_unavailable') return { title:ERR_TITLE['503'], code:'503' };
-    if (reason === 'model_timeout') return { title:ERR_TITLE['504'], code:'504' };
-    if (reason === 'cancelled' || reason === 'canceled') return { title:ERR_TITLE['499'], code:'499' };
-    if (reason === 'server_restart' || reason === 'process_interrupted') return { title:ERR_TITLE['500R'], code:'500' };
+    /* 过渡期旧码：文案按新码，错误号保留服务端原码 */
+    if (code === 50401 || num === '50401') return { title:ERR_TITLE['425'], code:'50401' };
+    if (code === 504 || num === '504' || reason === 'model_timeout') return { title:ERR_TITLE['424'], code:'504' };
+    /* failure_reason → 新码 */
+    if (reason === 'no_question' || reason === 'recognition_failed') return near('422');
+    if (reason === 'model_bad_response' || reason === 'model_http_error') return near('422');
+    if (reason === 'model_unavailable') return near('421');
+    if (reason === 'cancelled' || reason === 'canceled') return near('423');
+    if (reason === 'server_restart' || reason === 'process_interrupted') return near('423');
+    /* 已是新码的直接用 */
     if (num && ERR_TITLE[num]) return { title:ERR_TITLE[num], code:num };
-    if (http === 400) return { title:ERR_TITLE['400'], code:'400' };
-    if (http === 401 || code === 40101) return { title:ERR_TITLE['401'], code:'401' };
-    if (http === 403) return { title:ERR_TITLE['403'], code:'403' };
-    if (http === 413 || code === 41301) return { title:ERR_TITLE['413'], code:'413' };
-    if (http === 415) return { title:ERR_TITLE['415'], code:'415' };
-    if (http === 422) return { title:ERR_TITLE['422'], code:'422' };
-    if (http === 429 || code === 42901) return { title:ERR_TITLE['429'], code:'429' };
-    if (http === 502) return { title:ERR_TITLE['502'], code:'502' };
-    if (http === 503) return { title:ERR_TITLE['503'], code:'503' };
-    if (http === 504) return { title:ERR_TITLE['504'], code:'504' };
-    if (http === 500) return { title:ERR_TITLE['500'], code:'500' };
-    if (http >= 500) return { title:ERR_TITLE['500'], code:String(http) };
+    if (code && ERR_TITLE[String(code)]) return { title:ERR_TITLE[String(code)], code:String(code) };
+    /* HTTP 状态兜底 */
+    if (http === 400) return near('412');
+    if (http === 401 || code === 40101) return near('401');
+    if (http === 403 || code === 40301) return near('403');
+    if (http === 404) return near('404');
+    if (http === 408 || http === 411 || code === 41101) return near('411');
+    if (http === 412 || code === 41201) return near('412');
+    if (http === 413 || code === 41301) return near('413');
+    if (http === 415 || code === 41501) return near('414');
+    if (http === 421 || code === 42101) return near('421');
+    if (http === 422) return near('422');
+    if (http === 423 || code === 42301) return near('423');
+    if (http === 424 || code === 42401) return near('424');
+    if (http === 425 || code === 42501) return near('425');
+    if (http === 429 || code === 42901) return near('429');
+    if (http === 431 || code === 43101) return near('431');
+    if (http === 502) return near('421');
+    if (http === 503) return near('421');
+    if (http === 500) return near('423');
+    if (http >= 500) return near('423');
     var msg = err.message || '';
     return { title: msg || '请求失败，请重试', code: code != null ? String(code) : '' };
   }
@@ -12605,16 +12616,16 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         }
         polled += 1;
         /* 1594/浩爷定：轮询超时 60 秒改 120 秒，1 秒一次，超时码 50401；model 段 81 秒那种要能等到 done */
-        if (polled >= 120) { toShooter({ title:ERR_TITLE['50401'], code:'50401' }); return; }
+        if (polled >= 120) { toShooter({ title:ERR_TITLE['425'], code:'50401' }); return; }
         waitTimer = setTimeout(poll, 1000 + (polled === 1 ? baseDelay : 0));
       }).catch(function(err){
-        if (err && err.code === 404) { toShooter({ title:'任务已过期，请重拍', code:'404' }); return; }
+        if (err && err.code === 404) { toShooter({ title:ERR_TITLE['404'], code:'404' }); return; }
         /* v5.22：单次轮询超时不算判题失败——继续轮询，连续 3 次无响应才报「服务器无响应」 */
         if (err && err.timeout) {
           pollTimeouts += 1;
           if (pollTimeouts < 3) {
             polled += 1;
-            if (polled >= 120) { toShooter({ title:ERR_TITLE['50401'], code:'50401' }); return; }
+            if (polled >= 120) { toShooter({ title:ERR_TITLE['425'], code:'50401' }); return; }
             waitTimer = setTimeout(poll, 1000);
             return;
           }
@@ -12831,7 +12842,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     goTo(3);
     api.solve(blob, normalizeTerminalId(deviceId), key).then(function(data){
       var jobId = data && (data.job_id || data.jobId);
-      if (!jobId) { toShooterFromSolve({ title:ERR_TITLE['503'], code:'503' }); return; }
+      if (!jobId) { toShooterFromSolve({ title:ERR_TITLE['421'], code:'503' }); return; }
       tooLargeCount = 0;
       activeJob = { jobId:jobId, terminalId:normalizeTerminalId(deviceId), questions:[], key:currentQuestionKey };
       if (data.terminal_id || data.terminalId) activeJob.terminalId = normalizeTerminalId(data.terminal_id || data.terminalId);

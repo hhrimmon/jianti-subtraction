@@ -11,7 +11,7 @@ $androidJar= "$sdk\platforms\android-34\android.jar"
 $srcH5     = Join-Path $root "..\index.html"
 # Version rule: every rebuild MUST bump versionCode AND versionName patch in AndroidManifest.xml,
 # otherwise install reports "same version" and overwrite installs look unchanged.
-$apkName   = 'jianti-2.1.8-debug.apk'
+$apkName   = 'jianti-2.1.9-debug.apk'
 $outApk    = "$root\$apkName"
 $delivApk  = "$root\..\$apkName"
 Write-Host "APK OUT: $outApk"
