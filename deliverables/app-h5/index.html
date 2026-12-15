@@ -33,7 +33,7 @@
 
   /* ---------- 16:9 舞台：等比缩放，字号/间距全用 cqw，放大缩小不变形 ---------- */
   .viewport{
-    position:relative;overflow:hidden;background:var(--screen);
+    position:relative;overflow:hidden;overflow:clip;overflow-anchor:none;background:var(--screen);
     /* 2:1 铺满：高度吃满，宽随 WebView */
     /* 宽高都装进视口：宽屏（如 2.1:1 横屏）按高度定宽、左右留黑，不再把底部裁掉 */
     width:100%;height:100dvh;max-height:100dvh;min-width:0;
@@ -483,12 +483,23 @@
   .fam-confirm-card{width:128dvh;max-width:100%;padding:4.6222dvh 6.0444dvh;display:flex;flex-direction:column;gap:2.8444dvh;text-align:center;}
   .fam-confirm-title{font-size:6.5778dvh;font-weight:800;line-height:1.25;}
   .fam-confirm-text{font-size:5.5111dvh;font-weight:600;color:var(--ink-2);line-height:1.5;}
-  /* v5.20/1618 错误弹窗：标题=短文案，内容=错误号，只有一个居中「关闭」且不满宽 */
+  /* C15：错误弹窗与板端同形——错误码/正文/点任意处关闭 三行，无关闭按钮；遮罩仍 85% */
+  #errDialog,#debugCodes{position:fixed;}
   #errDialog{color:var(--ink);}
-  #errDialog .row-actions{justify-content:center;}
-  #errDialog .row-actions button{flex:0 0 auto;min-width:36dvh;padding:0 8dvh;}
-  #errDialog .err-code{font-size:7.1111dvh;font-weight:800;color:var(--ink);letter-spacing:.02em;}
+  #errDialog .err-card{gap:2.4889dvh;padding:4.6222dvh 6.0444dvh;}
+  #errDialog .err-code{font-size:7.1111dvh;font-weight:800;line-height:1.2;color:#111;letter-spacing:.02em;}
   #errDialog .err-code[hidden]{display:none;}
+  #errDialog .err-msg{font-size:5.5111dvh;font-weight:700;line-height:1.35;color:#3c3e3a;}
+  #errDialog .err-close-hint{font-size:4.2667dvh;font-weight:600;line-height:1.3;color:#6a6c66;}
+  /* 85% 遮罩下不露背后内容：弹窗打开期间隐藏页面主体 */
+  body.err-open .track{visibility:hidden;}
+  /* C15 debug：设置页版本号连点 7 次进入；?c15test=码 为 H5 调试备用 */
+  #debugCodes{z-index:30;background:rgba(233,233,233,.96);}
+  .debug-card{width:150dvh;max-width:100%;max-height:92dvh;overflow:auto;gap:1.7778dvh;padding:3.5556dvh;}
+  .debug-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:1.2444dvh;}
+  .debug-grid button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0.4444dvh;min-height:10.6667dvh;border:0.8dvh solid var(--ink);border-radius:2.4889dvh;background:var(--panel);color:var(--ink);padding:0.8889dvh 0.4444dvh;}
+  .debug-grid button b{font-size:3.5556dvh;font-weight:800;line-height:1;}
+  .debug-grid button span{font-size:2.4dvh;font-weight:600;line-height:1.15;text-align:center;}
   .s14 .form-feedback{flex:none;}
   /* 第14屏 改密码弹窗：与删除／转让确认同一套遮罩与卡片（.fam-confirm），卡片内改成表单排法；按钮走卡片自带的 .row-actions（取消／确认），与全屏其他弹窗同一规格 */
   .pwd-dialog-card{text-align:left;width:138.667dvh;}
@@ -1727,12 +1738,20 @@
       </div>
     </div>
   </div>
-  <!-- v5.19/1595：错误提示统一弹窗——短文案带错误号，只有一个关闭按钮，不卡死 -->
-  <div class="fam-confirm" id="errDialog" hidden role="dialog" aria-modal="true" aria-labelledby="errDialogTitle">
-    <div class="box fam-confirm-card">
-      <div class="fam-confirm-title" id="errDialogTitle">提示</div>
-      <div class="fam-confirm-text err-code" id="errDialogText" hidden></div>
-      <div class="row-actions"><button type="button" id="errDialogClose">关闭</button></div>
+  <!-- C15：错误弹窗与板端同形——错误码/正文/点任意处关闭，三行、无关闭按钮、点任意处关闭 -->
+  <div class="fam-confirm" id="errDialog" hidden role="dialog" aria-modal="true" aria-label="错误提示">
+    <div class="box fam-confirm-card err-card">
+      <div class="err-code" id="errDialogCode" hidden></div>
+      <div class="fam-confirm-text err-msg" id="errDialogText"></div>
+      <div class="err-close-hint">点任意处关闭</div>
+    </div>
+  </div>
+  <!-- C15 debug：设置页版本号连点 7 次进入；?c15test=码 为 H5 调试备用 -->
+  <div class="fam-confirm" id="debugCodes" hidden role="dialog" aria-modal="true" aria-label="调试错误码">
+    <div class="box fam-confirm-card debug-card">
+      <div class="fam-confirm-title">调试 · 错误码</div>
+      <div class="debug-grid" id="debugCodeGrid"></div>
+      <div class="err-close-hint">点任意处关闭</div>
     </div>
   </div>
 </div>
@@ -11866,6 +11885,11 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
   var authRole = '';
   var authMemberNo = null;
   var loggedIn = false;
+  /* 2162：token 持久化——重启 App 不用重登；只有服务端明确 token 失效（40101）才清掉回登录页 */
+  try {
+    var savedAuthToken = localStorage.getItem('jt2-auth-token') || '';
+    if (savedAuthToken) { authToken = savedAuthToken; loggedIn = true; }
+  } catch (e) {}
   function setAuthIdentity(data){
     authRole = (data && (data.role || data.my_role)) || '';
     authMemberNo = data && data.member_no != null ? data.member_no : null;
@@ -11904,7 +11928,10 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     baseURL = value ? 'http://' + value.replace(/:\d+$/, '') + ':8000' : DEFAULT_BASE_URL;
     try { localStorage.setItem('jt2-server-address', value); } catch (e) {}
   }
-  function setAuthToken(token){ authToken = token || ''; }
+  function setAuthToken(token){
+    authToken = token || '';
+    try { if (authToken) localStorage.setItem('jt2-auth-token', authToken); else localStorage.removeItem('jt2-auth-token'); } catch (e) {}
+  }
   function setTerminalToken(token){ terminalToken = token || ''; }
   function isAdminPasswordGateError(err){
     if (!err) return false;
@@ -11937,7 +11964,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     showReset(false);
     var promptTitle = document.getElementById('mgmtPinPromptTitle');
     if (promptTitle) promptTitle.textContent = '请输入六位管理密码';
-    goTo(11);
+    goTo(10);
     pin.focusFirstEmpty();
     adminPasswordGateCallback = callback;
     return true;
@@ -11956,9 +11983,9 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
      402 是板子专用码，App 不接。401 在 request() 层直接回登录页，不走错误弹窗。
      1975/1976：admin_password_required 的 403 是管理密码门禁，在 request() 层直接弹密码框，不进错误码。 */
   var ERR_TITLE = {
-    '401':'登录过期，请重新登录',
+    '401':'请先登录',
     '403':'拒绝服务',
-    '404':'网关修复中',
+    '404':'简题无法提供服务',
     '411':'网络不通',
     '412':'上传照片失败',
     '413':'图片太大，请重拍',
@@ -11967,8 +11994,8 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     '422':'大模型处理异常',
     '423':'判题失败，请重试',
     '424':'大模型响应超时，请重试',
-    '425':'网关连接超时，请重试',
-    '429':'大模型限流，请稍等',
+    '425':'网关连接超时请重试',
+    '429':'解题通道切换中，请稍后',
     '431':'拍照失败，请重试',
     '-1':'无法连接服务器',
     '-2':'服务器无响应'
@@ -11983,9 +12010,9 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     var near = function(c){ return { title:ERR_TITLE[c], code:c }; };
     if (err.noNet) return { title:ERR_TITLE['-1'], code:'-1' };
     if (err.timeout) return { title:ERR_TITLE['-2'], code:'-2' };
-    /* 过渡期旧码：文案按新码，错误号保留服务端原码 */
-    if (code === 50401 || num === '50401') return { title:ERR_TITLE['425'], code:'50401' };
-    if (code === 504 || num === '504' || reason === 'model_timeout') return { title:ERR_TITLE['424'], code:'504' };
+    /* 2532/浩爷令：旧码 504/50401 一律按 v2.0 表显示新码，不再保留服务端原码 */
+    if (code === 50401 || num === '50401') return near('425');
+    if (code === 504 || num === '504' || reason === 'model_timeout') return near('424');
     /* failure_reason → 新码 */
     if (reason === 'no_question' || reason === 'recognition_failed') return near('422');
     if (reason === 'model_bad_response' || reason === 'model_http_error') return near('422');
@@ -12082,7 +12109,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
             var tokenInvalid = code === 40101 || code === '40101' || /token.*(无效|失效)|invalid.*token/i.test(String(message || ''));
             if (tokenInvalid) {
               terminalToken = '';
-              authToken = '';
+              setAuthToken('');
               authRole = '';
               authMemberNo = null;
               loggedIn = false;
@@ -12118,11 +12145,11 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     return Object.keys(params || {}).map(function(k){ return encodeURIComponent(k) + '=' + encodeURIComponent(params[k]); }).join('&');
   }
   api.solve = function(jpegBlob, terminalId, key){
-    return request('POST', '/solve', { rawBody:jpegBlob, terminal:true, terminalId:terminalId, idemKey:key, timeoutMs:60000,
+    return request('POST', '/solve', { rawBody:jpegBlob, terminal:true, terminalId:terminalId, idemKey:key, timeoutMs:120000,
       extraHeaders:{'Content-Type':'image/jpeg'} });
   };
   api.solveStatus = function(jobId, terminalId){
-    /* v5.22：轮询单次给 20 秒——服务端模型段偶尔慢响应，不能 8 秒就判死，120 秒窗口要能等到 done */
+    /* v5.22：轮询单次给 20 秒——服务端模型段偶尔慢响应，不能 8 秒就判死，180 秒窗口要能等到 done */
     return request('GET', '/solve/' + encodeURIComponent(jobId), { terminal:true, terminalId:terminalId, timeoutMs:20000 });
   };
   /* A12 取消：离开处理页时撤掉未决任务，服务端不再继续判 */
@@ -12241,7 +12268,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
   api.verifyAdminPassword = function(adminPassword){ return request('POST', '/auth/admin-password/verify', { body:{ admin_password:adminPassword }, skipAdminPasswordGate:true }); };
   api.resetAdminPassword = function(payload){ return request('POST', '/auth/admin-password/reset', { body:payload, auth:false }); };
   api.updatePasswords = function(payload){ return request('POST', '/auth/passwords', { body:payload }); };
-  api.listApplications = function(params){ return request('GET', '/applications' + (params ? '?' + qs(params) : '')); };
+  api.listApplications = function(params, extra){ return request('GET', '/applications' + (params ? '?' + qs(params) : ''), extra); };
   api.approveApplication = function(appId, payload, key){ return request('POST', '/applications/' + encodeURIComponent(appId) + '/approve', { body:payload, idemKey:key }); };
   api.rejectApplication = function(appId, key){ return request('POST', '/applications/' + encodeURIComponent(appId) + '/reject', { body:{}, idemKey:key }); };
   api.bindTerminal = function(payload){ return request('POST', '/terminals/bind', { body:payload }); };
@@ -12251,7 +12278,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
   api.listModels = function(){ return request('GET', '/models'); };
   api.selectModel = function(payload){ return request('POST', '/models/select', { body:payload }); };
   api.saveServerConfig = function(payload){ return request('POST', '/config/server', { body:payload }); };
-  api.listRecords = function(params){ return request('GET', '/records?' + qs(params)); };
+  api.listRecords = function(params, extra){ return request('GET', '/records?' + qs(params), extra); };
   /* A9 用量查询：range 为 7d/30d/90d，返回 items[model, calls, cost] 与 total_cost */
   api.getUsage = function(range){ return request('GET', '/usage?' + qs({ range:range })); };
   api.saveCardRules = function(payload){ return request('POST', '/cards/rules', { body:payload }); };
@@ -12439,7 +12466,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
   function loadRecords(){
     /* 没登录不拉，避免启动时 401 把界面顶回登录页；三组数留 --- */
     if (!authToken) { records = []; recordSummary = null; renderDailyUsage(); renderRecords(); return Promise.resolve(); }
-    return api.listRecords({ range:rangeKey(), page:1, page_size:50 }).then(function(data){
+    return api.listRecords({ range:rangeKey(), page:1, page_size:50 }, { skipAdminPasswordGate: true }).then(function(data){
       var list = (data && data.items) || [];
       recordSummary = data && data.summary ? data.summary : null;
       records = list.map(function(r){
@@ -12695,8 +12722,8 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
           return;
         }
         polled += 1;
-        /* 1594/浩爷定：轮询超时 60 秒改 120 秒，1 秒一次，超时码 50401；model 段 81 秒那种要能等到 done */
-        if (polled >= 120) { toShooter({ title:ERR_TITLE['425'], code:'50401' }); return; }
+        /* 3473/浩爷定：轮询超时 120 秒改 180 秒（PRD v5.20 定稿），1 秒一次，超时按 v2.0 显示 425；>60s 长题要能等到 done 不撞 50401 */
+        if (polled >= 180) { toShooter({ title:ERR_TITLE['425'], code:'425' }); return; }
         waitTimer = setTimeout(poll, 1000 + (polled === 1 ? baseDelay : 0));
       }).catch(function(err){
         if (err && err.code === 404) { toShooter({ title:ERR_TITLE['404'], code:'404' }); return; }
@@ -12705,7 +12732,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
           pollTimeouts += 1;
           if (pollTimeouts < 3) {
             polled += 1;
-            if (polled >= 120) { toShooter({ title:ERR_TITLE['425'], code:'50401' }); return; }
+            if (polled >= 180) { toShooter({ title:ERR_TITLE['425'], code:'425' }); return; }
             waitTimer = setTimeout(poll, 1000);
             return;
           }
@@ -12729,33 +12756,78 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       window.alert(message);
     }
   }
-  /* v5.20/1618：统一错误弹窗——标题=短文案，内容=错误号，只有一个居中「关闭」，关掉即回可操作状态，不卡死 */
+  /* C15：统一错误弹窗与板端同形——错误码/正文/点任意处关闭 三行，点任意处关闭，遮罩仍 85% */
   var errDialog = document.getElementById('errDialog');
-  var errDialogTitle = document.getElementById('errDialogTitle');
+  var errDialogCode = document.getElementById('errDialogCode');
   var errDialogText = document.getElementById('errDialogText');
   function showErrorDialog(info){
     if (isAdminPasswordGateError(info)) return;
     var title = '', code = '';
     if (info && typeof info === 'object') { title = info.title || ''; code = info.code != null ? String(info.code) : ''; }
     else { title = String(info || ''); }
-    if (!errDialog || !errDialogText) { showCaptureFeedback(title + (code ? '（' + code + '）' : '')); return; }
-    if (errDialogTitle) errDialogTitle.textContent = title || '提示';
-    errDialogText.textContent = code;
-    errDialogText.hidden = !code;
+    if (!errDialog) { showCaptureFeedback(title + (code ? '（' + code + '）' : '')); return; }
+    if (errDialogCode) { errDialogCode.textContent = code; errDialogCode.hidden = !code; }
+    if (errDialogText) errDialogText.textContent = title;
+    document.body.classList.add('err-open');
+    var vp = document.querySelector('.viewport'); if (vp && vp.scrollLeft) vp.scrollLeft = 0;
     errDialog.hidden = false;
   }
+  function closeErrorDialog(){
+    if (!errDialog) return;
+    errDialog.hidden = true;
+    document.body.classList.remove('err-open');
+  }
+  if (errDialog) errDialog.addEventListener('click', closeErrorDialog);
+  /* C15 debug：仅调试路径——设置页版本号连点 7 次进调试页；?c15test=码 为 H5 调试备用 */
   (function(){
-    var btn = document.getElementById('errDialogClose');
-    if (btn) btn.addEventListener('click', function(){ if (errDialog) errDialog.hidden = true; });
-    if (errDialog) errDialog.addEventListener('click', function(e){ if (e.target === errDialog) errDialog.hidden = true; });
+    var DEBUG_EXTRA = { '402':'请绑定APP', '499':'已取消' };
+    var codes = ['401','402','403','404','411','412','413','414','421','422','423','424','425','429','431','499'];
+    function debugTitle(code){ return ERR_TITLE[code] || DEBUG_EXTRA[code] || ''; }
+    var debugPage = document.getElementById('debugCodes');
+    var grid = document.getElementById('debugCodeGrid');
+    if (grid) {
+      codes.forEach(function(c){
+        var b = document.createElement('button');
+        b.type = 'button';
+        var num = document.createElement('b');
+        num.textContent = c;
+        var lab = document.createElement('span');
+        lab.textContent = debugTitle(c);
+        b.appendChild(num);
+        b.appendChild(lab);
+        b.addEventListener('click', function(){
+          if (debugPage) debugPage.hidden = true;
+          showErrorDialog({ title: debugTitle(c), code: c });
+        });
+        grid.appendChild(b);
+      });
+    }
+    if (debugPage) debugPage.addEventListener('click', function(){ debugPage.hidden = true; });
+    var verRow = document.querySelector('.set-ver-row');
+    if (verRow) {
+      var taps = 0, timer = null;
+      verRow.addEventListener('click', function(){
+        taps++;
+        clearTimeout(timer);
+        timer = setTimeout(function(){ taps = 0; }, 1200);
+        if (taps >= 7 && debugPage) { taps = 0; debugPage.hidden = false; }
+      });
+    }
+    var m = /[?&]c15test=(\d+)/.exec(location.search || '');
+    if (m && debugTitle(m[1])) {
+      setTimeout(function(){ showErrorDialog({ title: debugTitle(m[1]), code: m[1] }); }, 0);
+    }
   })();
 
   /* --- 483：第3屏取景器接真相机（后置 environment 实时流，只做拍题一种状态） --- */
   var finderVideo = document.getElementById('finderVideo');
   var finderStream = null;
   var finderStarting = false;
+  var finderWatchdog = null;
+  var finderFallback = false;
   function stopFinderCamera(){
     finderStarting = false;
+    clearTimeout(finderWatchdog);
     if (finderStream) { finderStream.getTracks().forEach(function(t){ t.stop(); }); finderStream = null; }
     if (finderVideo) { try { finderVideo.pause(); } catch(e){} finderVideo.srcObject = null; finderVideo.hidden = true; }
     var cv = document.getElementById('finderStill');
@@ -12767,14 +12839,40 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     return !!(finderStream && finderStream.getVideoTracks().some(function(t){ return t.readyState === 'live'; })
       && finderVideo && finderVideo.videoWidth > 0 && current === 2);
   }
+  /* NOTE2(GT-N7100) + LOS21：WebView 调相机（getUserMedia）会把 32 位相机 HAL 打崩，
+     崩后 cameraserver 用户白名单变空，系统相机也一起连不上，只能重启整机恢复。
+     这类机型一律不开网页取景/扫码，直接走系统相机或手动输入设备号。 */
+  function blockWebCameraDevice(){
+    return /GT[-_]?N7100/i.test(navigator.userAgent || '');
+  }
   function startFinderCamera(){
     if (!finderVideo) return;
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return; /* 底层不可用→快门走系统相机兜底 */
+    if (blockWebCameraDevice()) {
+      /* 进拍题屏直接拉起系统相机，拍完回来自动走原来的发送链路；拍糊了留在本屏点快门重拍 */
+      finderFallback = true;
+      showCaptureFeedback('正在打开系统相机…');
+      openSystemCamera();
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showCaptureFeedback('这台设备不支持网页取景，点快门用系统相机拍');
+      return;
+    }
     if (finderActive() || finderStarting) return;
     finderStarting = true;
+    finderFallback = false;
+    /* 2162：不管 getUserMedia 回不回包，3 秒没画面就停流并明说改用系统相机 */
+    clearTimeout(finderWatchdog);
+    finderWatchdog = setTimeout(function(){
+      if (current === 2 && !finderActive()) {
+        finderFallback = true;
+        stopFinderCamera();
+        showCaptureFeedback('这台设备相机预览起不来，点快门改用系统相机拍');
+      }
+    }, 3000);
     navigator.mediaDevices.getUserMedia({ video:{ facingMode:'environment' }, audio:false }).then(function(stream){
       finderStarting = false;
-      if (current !== 2) { stream.getTracks().forEach(function(t){ t.stop(); }); return; } /* 已经离屏，别留流 */
+      if (current !== 2 || finderFallback) { stream.getTracks().forEach(function(t){ t.stop(); }); return; } /* 已经离屏/已判定兜底，别留流 */
       stopFinderCamera();
       finderStream = stream;
       finderVideo.srcObject = stream;
@@ -12820,7 +12918,11 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     return { sx:sx, sy:sy, sw:sw, sh:sh, outW:outW, outH:outH };
   }
   function grabFinderFrame(cb){
-    if (!finderActive()) { openSystemCamera(); return; }
+    if (!finderActive()) {
+      showCaptureFeedback('取景没起来，正在打开系统相机…');
+      openSystemCamera();
+      return;
+    }
     var v = finderVideo;
     var r = finderSourceRect(v);
     if (!r) { cb(null); return; }
@@ -12947,42 +13049,123 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
   function processJpegBytes(arr){
     var dataURL = bytesToDataURL(arr);
     var proceed = function(){
-      /* 同一张照片（内容哈希相同）重发沿用同一个 key，防服务端重复建 job */
-      handleSolveBlob(new Blob([arr], { type:'image/jpeg' }), solveKeyFor(hashPhoto(arr)));
+      /* 老机型照片 2MB+，公网上行只有十几 KB/s，60 秒传不完会被当成「服务器无响应」；
+         上传前缩到长边 1600、质量 0.85，压缩失败或没变小就照原图发 */
+      compressForUpload(arr, function(out){
+        var bytes = out || arr;
+        /* 同一张照片（内容哈希相同）重发沿用同一个 key，防服务端重复建 job */
+        handleSolveBlob(new Blob([bytes], { type:'image/jpeg' }), solveKeyFor(hashPhoto(bytes)));
+      });
     };
-    if (window.BarcodeDetector && /^data:image\/jpeg/i.test(dataURL)) {
+    /* NOTE2 这类 ROM 的 WebView 一构造 BarcodeDetector 就在原生线程崩（缺 GMS meta-data，JS 兜不住），
+       这台机器本来也禁扫码，整段绑定码识别跳过，照片直接发网关 */
+    var parseBindQr = function(raw){
+      var t = String(raw || '').trim().replace(/\s+/g, '');
+      var m = t.match(/^(?:JianTi[-_]?)?(\d{16})$/i);
+      return m ? m[1] : '';
+    };
+    /* jsQR 兜底：不依赖 GMS/BarcodeDetector（同扫码绑定页的做法）。 */
+    var decodeQrByJsQr = function(image, cb){
+      try {
+        var iw = image.naturalWidth || image.width, ih = image.naturalHeight || image.height;
+        if (!iw || !ih) { cb(''); return; }
+        var scale = Math.min(1, 720 / Math.max(iw, ih));
+        var w = Math.max(1, Math.round(iw * scale)), h = Math.max(1, Math.round(ih * scale));
+        var canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        var ctx = canvas.getContext('2d', { willReadFrequently:true });
+        ctx.drawImage(image, 0, 0, w, h);
+        var img = ctx.getImageData(0, 0, w, h);
+        var code = jsQR(img.data, w, h);
+        cb(code && code.data ? code.data : '');
+      } catch(e){ cb(''); }
+    };
+    if (!blockWebCameraDevice() && /^data:image\/jpeg/i.test(dataURL) && (window.BarcodeDetector || typeof jsQR === 'function')) {
       /* 扫码识别只是绑定码的附加判断，不能挡住主链路：
          构造抛错、detect 挂住、图片解码失败，都要把这张照片照常发网关 */
       var settled = false;
       var proceedOnce = function(){ if (settled) return; settled = true; proceed(); };
       var image = new Image();
       image.onload = function(){
-        var detector;
-        try { detector = new window.BarcodeDetector({ formats:['qr_code'] }); } catch (e) { proceedOnce(); return; }
-        detector.detect(image).then(function(codes){
-          var codeText = '';
-          (codes || []).some(function(c){ var v = c && c.rawValue; if (/JianTi[-_]?\d{16}/i.test(v || '')) { codeText = v; return true; } return false; });
-          var match = codeText.match(/JianTi[-_]?(\d{16})/i);
-          if (match) {
+        var triedJsQr = false;
+        var handleCode = function(raw){
+          if (settled) return;
+          var id = parseBindQr(raw);
+          if (id) {
             settled = true; /* 已认出绑定码，这张照片按绑定处理，不再发解题 */
-            /* 拍到的是本方绑定码：先绑终端，本次照片不解题 */
-            var id = normalizeTerminalId(match[1]);
             if (!/^[0-4]\d{15}$/.test(id)) { toShooterFromSolve('绑定码格式不对，请重拍'); return; }
-            api.bindScan({ qr_payload:codeText }).then(function(){
+            var bindRaw = String(raw || '').trim();
+            /* 3323：绑定分支先查登录——没登录先弹登录页，登录成功后自动续绑，不用再拍一次 */
+            if (!loggedIn) { pendingBindAfterLogin = { id:id, raw:bindRaw }; loginIntent = ''; goTo(8); return; }
+            /* 拍到的是本方绑定码：先绑终端，本次照片不解题 */
+            api.bindScan({ qr_payload:bindRaw }).then(function(){
               toShooterFromSolve('已绑定终端 ' + formatDeviceId(id));
               loadTerminals();
             }).catch(function(err){
+              /* 管理密码门禁：request 层已弹密码框并会在输完后自动重试，这里不能把密码框顶掉 */
+              if (err && err.adminPasswordRequired) return;
               toShooterFromSolve(err && err.message ? err.message : '绑定失败，请稍后再试');
             });
             return;
           }
+          if (!triedJsQr && typeof jsQR === 'function') { triedJsQr = true; decodeQrByJsQr(image, handleCode); return; }
           proceedOnce();
-        }).catch(proceedOnce);
+        };
+        var detector = null;
+        if (window.BarcodeDetector) {
+          try { detector = new window.BarcodeDetector({ formats:['qr_code'] }); } catch (e) { detector = null; }
+        }
+        if (detector) {
+          detector.detect(image).then(function(codes){
+            var raw = '';
+            (codes || []).some(function(c){ var v = c && c.rawValue; if (parseBindQr(v)) { raw = v; return true; } return false; });
+            handleCode(raw);
+          }).catch(function(){ handleCode(''); });
+        } else {
+          handleCode('');
+        }
       };
       image.onerror = proceedOnce;
       image.src = dataURL;
       setTimeout(proceedOnce, 3000); /* 识别卡住也不能让快门没反应，3 秒后照常发网关 */
     } else proceed();
+  }
+  /* 上传前压缩：长边不超过 1600、JPEG 0.85。失败或压完反而更大就回原图，不挡发送 */
+  function compressForUpload(arr, cb){
+    var settled = false;
+    var done = function(out){ if (settled) return; settled = true; cb(out); };
+    setTimeout(function(){ done(null); }, 5000); /* 解码/编码卡住也不挡发送 */
+    try {
+      var url = URL.createObjectURL(new Blob([arr], { type:'image/jpeg' }));
+      var img = new Image();
+      img.onload = function(){
+        try {
+          var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+          if (!w || !h) { URL.revokeObjectURL(url); done(null); return; }
+          var scale = Math.min(1, 1600 / Math.max(w, h));
+          var canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(w * scale));
+          canvas.height = Math.max(1, Math.round(h * scale));
+          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+          canvas.toBlob(function(b){
+            URL.revokeObjectURL(url);
+            if (!b || b.size >= arr.length) { done(null); return; }
+            var fr = new FileReader();
+            fr.onload = function(){
+              var bytes = atob(String(fr.result || '').split(',')[1] || '');
+              if (!bytes.length) { done(null); return; }
+              var out = new Uint8Array(bytes.length);
+              for (var i = 0; i < bytes.length; i++) out[i] = bytes.charCodeAt(i);
+              done(out);
+            };
+            fr.onerror = function(){ done(null); };
+            fr.readAsDataURL(b);
+          }, 'image/jpeg', 0.85);
+        } catch (e) { URL.revokeObjectURL(url); done(null); }
+      };
+      img.onerror = function(){ URL.revokeObjectURL(url); done(null); };
+      img.src = url;
+    } catch (e) { done(null); }
   }
   function capture(){
     var f = document.getElementById('camFlash');
@@ -12990,11 +13173,20 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     setTimeout(function(){ f.classList.remove('on'); }, 180);
     var firstImage = captureInput.files && captureInput.files[0];
     if (firstImage) {
+      captureInput.value = '';           /* 清掉，下一次点快门还能重新拉起相机 */
       var firstReader = new FileReader();
       firstReader.onload = function(){
         var bytes = atob(String(firstReader.result || '').split(',')[1] || '');
         var arr = new Uint8Array(bytes.length);
         for (var i = 0; i < bytes.length; i++) arr[i] = bytes.charCodeAt(i);
+        /* 与快门、对号同一条登录门禁：未登录先记下这张，登录成功后自动续发 */
+        if (!authToken) {
+          pendingSendAfterLogin = arr;
+          showCaptureFeedback('请先登录，登录后再发送');
+          goTo(8);
+          return;
+        }
+        goTo(3);
         processJpegBytes(arr);
       };
       firstReader.onerror = function(){ showCaptureFeedback('照片读取失败，请重拍'); };
@@ -13086,10 +13278,15 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
   var ideaList = document.getElementById('ideaList');
   var cardBtn = document.getElementById('cardBtn');
   var testDataBanner = document.getElementById('testDataBanner');
+  function questionNo(q, i){
+    /* 2260②：服务端 question_index 已是 1 起，不能再 +1，否则题号整体大 1、与内容错位 */
+    var n = q.question_index != null ? parseInt(q.question_index, 10) : NaN;
+    return (!isNaN(n) && n >= 1) ? n : i + 1;
+  }
   function renderQuestion(){
     var q = QUESTIONS[qi];
     if (!q) return;
-    var index = (q.question_index != null ? parseInt(q.question_index, 10) + 1 : qi + 1);
+    var index = questionNo(q, qi);
     /* v5.23/1624：去掉「无对错·只给思路」整行；有对错就并进标题行，写「对/错」，不占行 */
     recognizeLine.textContent = '共' + QUESTIONS.length + '题第' + index + '题 · 思路'
       + (q.answerStatus === 'unanswered' ? '' : (q.correct ? ' · 对' : ' · 错'));
@@ -13115,7 +13312,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
   function renderResult(){
     var q = QUESTIONS[qi];
     if (!q) return;
-    var index = (q.question_index != null ? parseInt(q.question_index, 10) + 1 : qi + 1);
+    var index = questionNo(q, qi);
     document.getElementById('resultLine').textContent = '共' + QUESTIONS.length + '题第' + index + '题 · 结果';
     var list = document.getElementById('processList');
     list.innerHTML = '';
@@ -13346,7 +13543,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
   /* B2 拉待批申请：消息条不再只靠本机点「发送申请」才出现；没登录不拉，避免 401 把界面顶回登录页 */
   function loadApplications(){
     if (!authToken) return Promise.resolve();
-    return api.listApplications({ status:'pending' }).then(function(data){
+    return api.listApplications({ status:'pending' }, { skipAdminPasswordGate: true }).then(function(data){
       var list = (data && (data.items || data.applications)) || [];
       var first = list[0];
       if (first) {
@@ -13511,6 +13708,8 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
   /* v5.9：登录成功后若有「登录后继续」的待办（未登录点勾发的那张题），
      先续发再决定去哪屏；没有待办才按原逻辑进管理屏。 */
   var pendingSendAfterLogin = null;
+  /* 3323：未登录扫到绑定码——先弹登录页，登录成功后自动续绑，不用重拍 */
+  var pendingBindAfterLogin = null;
   /* 2095：登录意图——只有从管理入口进登录页才回管理密码页；拍题 token 失效被顶回登录等情况回 home */
   var loginIntent = '';
   function afterLoginSuccess(phone, data, fromGate){
@@ -13519,11 +13718,24 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     var token = tokenOf(data);
     if (token) setAuthToken(token);
     renderAcctPhone(phone);
+    try { localStorage.setItem('jt2-auth-phone', phone); } catch (e) {}
     saveRememberedLogin(phone, document.getElementById('loginPwd').value, !!document.getElementById('loginRemember').checked);
     showFormFeedback('');
     /* 登录是常态：保留登录态，不因为普通业务失败反复弹回登录屏 */
     if (loggedIn) { loadCardBalance(); loadApplications(); }
     var intent = loginIntent; loginIntent = '';
+    /* 3323：登录前扫到了绑定码——登录成功后自动续绑，不再让用户重拍 */
+    if (pendingBindAfterLogin) {
+      var pb = pendingBindAfterLogin; pendingBindAfterLogin = null;
+      api.bindScan({ qr_payload:pb.raw }).then(function(){
+        toShooterFromSolve('已绑定终端 ' + formatDeviceId(pb.id));
+        loadTerminals();
+      }).catch(function(err){
+        if (err && err.adminPasswordRequired) return;
+        toShooterFromSolve(err && err.message ? err.message : '绑定失败，请稍后再试');
+      });
+      return;
+    }
     if (fromGate && pendingSendAfterLogin) {
       var arr = pendingSendAfterLogin; pendingSendAfterLogin = null;
       goTo(3);                  /* v5.16/1137：续发同样一帧落处理页，不等扫码/网络 */
@@ -13585,7 +13797,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
   });
   document.getElementById('logoutBtn').addEventListener('click', function(){
     loggedIn = false;
-    authToken = '';
+    setAuthToken('');
     terminalToken = '';
     authRole = '';
     authMemberNo = null;
@@ -13734,6 +13946,9 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       if (callback) callback(pin.value()); else enterMgmt();
     }).catch(function(err){
       showFormFeedback(friendlyError(err));
+      /* 3323：密码输错留在本屏重输，不退回拍题 */
+      pin.clear();
+      pin.focusFirstEmpty();
     }).then(function(){
       mgmtPinChecking = false;
       btn.disabled = false;
@@ -13767,7 +13982,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     document.getElementById('resetSaveBtn').disabled = true;
     api.resetAdminPassword({ phone:document.getElementById('resetPhone').value.trim(), code:document.getElementById('resetCode').value.trim(), new_admin_password:rst.value() }).then(function(){
       loggedIn = false;
-      authToken = '';
+      setAuthToken('');
       terminalToken = '';
       authRole = '';
       authMemberNo = null;
@@ -14289,6 +14504,10 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     }
   }
   function startScanCamera(){
+    if (blockWebCameraDevice()) {
+      scanDiagSet('这台设备扫码会打崩相机，请改用「输入设备号」绑定');
+      return;
+    }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       scanDiagSet('当前环境打不开摄像头');
       return;
@@ -14835,6 +15054,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
   document.getElementById('loginPwd').value = authPersistence.password;
   document.getElementById('loginRemember').checked = authPersistence.remember;
   if (authPersistence.remember) renderAcctPhone(authPersistence.phone);
+  else if (loggedIn) { try { renderAcctPhone(localStorage.getItem('jt2-auth-phone') || ''); } catch (e) {} }
   renderCardBalance();
   renderFamGroupId();
   renderQuestion();
